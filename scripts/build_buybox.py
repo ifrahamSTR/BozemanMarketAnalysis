@@ -1,28 +1,28 @@
-"""Build js/buybox_data.js (window.BB) for buybox.html: the Paradise Valley–Gardiner 3BR+ whole-house
-buy box (2026-12-03). Run with the str env:  python scripts/build_buybox.py
+"""Build js/buybox_data.js (window.BB) for buybox.html: Paradise Valley–Gardiner, Buy Box 1 (3BR+ whole house).
+Second pass (2026-12-03): blind photo ratings, deduplicated homes, seasonal listings in the default evidence set,
+no revenue hotspots (they fail a permutation test), comp-set and price checks against the user's four sheets.
+Run with the str env:  python scripts/build_buybox.py
 
 Inputs
-  ../notebooks/pvg_market.py          subregions, seasonal supplement, river / entrance distances, zoning
-  ../research/pvg/bb_set.json         the 54 3BR+ homes in the core + comparable subregions (25+4 cleaned, 22+3 seasonal)
-  ../research/pvg/look.json           style / finish judged by eye from the first 8 Airbnb photos (look_raw.py)
-  ../research/pvg/thumbs/<id>/page.json   photo lists from each listing page (fetch_photos.py)
-  ../research/pvg/reviews_summary.json    theme shares of the 24 most recent reviews per home (only aggregates published)
-  ../research/pvg/fin.json            the four sheets solved with the page's own math (uw-math.js): break-even, 5% / 8% / 10% CoC revenue
-  ../research/pvg/regulatory_checks.json  zoning / parcel checks (2026-12-03)
+  ../notebooks/pvg_market.py              subregions, seasonal supplement, distances, zoning
+  ../research/pvg/bb_set.json             the 54 3BR+ homes in the core + comparable subregions (before deduplication)
+  ../research/pvg/look_blind.json         architecture / finish / build level / view / deck / setting, judged from the photos without revenue
+  ../research/pvg/site.json               parcel, bench height, bank, actual trailing revenue (enrich_site.py)
+  ../research/pvg/reassess.json           tests: pool homogeneity, seasonal check, model, hotspot robustness (reassess.py)
+  ../research/pvg/reviews_summary.json, reviews/<id>.json   review themes and months
+  ../research/pvg/fin.json                the four sheets solved with uw-math.js
+  ../research/pvg/regulatory_checks.json  zoning / parcel checks
   data/underwritten.json, data/geo.json   from scripts/build_underwritten.py
 Outputs
   js/buybox_data.js, assets/buybox/ladder/<id>.jpg (640 px covers), assets/buybox/amen/<id>_<k>.jpg (800 px)
 """
-import io, json, sys, urllib.request
+import json, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from PIL import Image
-from scipy.spatial import ConvexHull
-from sklearn.cluster import DBSCAN
-from matplotlib.path import Path as MPath
 
 ROOT = Path(__file__).resolve().parent.parent
 NB = ROOT.parent / "notebooks"
@@ -40,151 +40,128 @@ se = pm.load_seasonal()
 size_med = df.groupby("size")["Revenue Potential"].median()
 se["size"] = se["Bedrooms"].apply(mc.size_bucket)
 se["idx"] = se["Revenue Potential"] / se["size"].map(size_med)
-KEEP = pm.CORE + pm.COMPARABLE
 SET = json.loads((RS / "bb_set.json").read_text())
-LOOK = json.loads((RS / "look.json").read_text())
+BL = json.loads((RS / "look_blind.json").read_text())
+SITE = {o["id"]: o for o in json.loads((RS / "site.json").read_text())}
+RA = json.loads((RS / "reassess.json").read_text())
 REV = json.loads((RS / "reviews_summary.json").read_text())
 FIN = json.loads((RS / "fin.json").read_text())
 REG = json.loads((RS / "regulatory_checks.json").read_text())
 UWJ = json.loads((ROOT / "data" / "underwritten.json").read_text())
 GEO = json.loads((ROOT / "data" / "geo.json").read_text())
+DUP = RA["dup"]
 
-# ---------------------------------------------------------------- 1. market by subregion
-def q(s, p):
-    return r0(s.quantile(p)) if len(s) else None
+# ---------------------------------------------------------------- 1. the homes
+KEEP = pm.CORE + pm.COMPARABLE
+A = pd.concat([df[df["sr"].isin(KEEP) & (df["Bedrooms"] >= 3)].assign(src="cleaned"), se[se["sr"].isin(KEEP) & (se["Bedrooms"] >= 3)].assign(src="seasonal")], ignore_index=True)
+A["rid"] = A["Listing URL"].astype(str).str.extract(r"rooms/(\d+)")[0]
+assert set(A["rid"]) == {x["id"] for x in SET} and len(A) == 54, len(A)
+A = A[~A["rid"].isin(DUP)].reset_index(drop=True)
+FLAGS = [("hot_tub", "HAS_hot_tub"), ("sauna", "HAS_sauna"), ("game_room", "HAS_game_room"), ("fire_pit", "HAS_fire_pit"), ("waterfront", "HAS_waterfront"),
+         ("outdoor_dining_area", "HAS_outdoor_dining_area"), ("pool_table", "HAS_pool_table")]
+ARCH = {"ranch": "ranch", "twostorey": "twostorey", "log": "log", "cabin": "log", "modern": "modern", "lodge": "lodge", "barn": "other", "manufactured": "manufactured", "other": "other"}
 
 
+def cls_of(b):
+    if b["lux"] == 3 or not b["achievable"]:
+        return "lux"
+    return "upd" if b["finish"] in ("updated", "designer") else "std"
+
+
+pts = []
+for _, r in A.iterrows():
+    b, s = BL[r["rid"]], SITE.get(r["rid"], {})
+    pts.append({"id": r["rid"], "t": str(r["Listing_Title"]), "rev": r0(r["Revenue Potential"]), "act": r0(s.get("revActual")),
+                "br": int(r["Bedrooms"]), "ba": r2(r["Baths"], 1), "sl": int(r["Sleeps"]), "adr": r0(r["ADR"]), "occ": r2(r["Occupancy"] * 100, 0), "vs": r2(r["idx"]),
+                "area": r["sr"], "core": bool(r["sr"] in pm.CORE), "src": r["src"], "lat": r2(r["Lat"], 5), "lng": r2(r["Long"], 5), "riverKm": r2(r["river_km"], 1),
+                "f": [k for k, c in FLAGS if r.get(c, 0) == 1], "cls": cls_of(b), "arch": ARCH[b["arch"]], "lux": b["lux"], "fin": b["finish"], "view": b["view"],
+                "vfrom": b["viewFrom"], "deck": b["deck"], "setting": b["setting"], "ach": bool(b["achievable"]), "note": b["note"],
+                "img": f"assets/buybox/ladder/{r['rid']}.jpg", "zoning": r["zoning"] or None, "strict": bool(r["zoning_strict"]),
+                "bench": r0(s.get("above_river_m")), "bank": s.get("bank"), "parcelAc": r2(s.get("parcel_ac"), 1)})
+pts.sort(key=lambda p: -p["rev"])
+P = pd.DataFrame(pts)
+core = P[P["core"]]
+
+
+def qs(s):
+    s = pd.Series(s).dropna()
+    return [r0(s.quantile(p)) for p in (.25, .5, .75, .9)] if len(s) else [None] * 4
+
+
+def grp(d):
+    return {"n": len(d), "q": qs(d["rev"]), "act": r0(d["act"].median()) if len(d) else None, "ge105": r2((d["rev"] >= 105000).mean()), "ge120": r2((d["rev"] >= 120000).mean())}
+
+
+ach = core[core["ach"]]
+tub = ach["f"].apply(lambda f: "hot_tub" in f)
+seg = {"all": grp(core), "clean": grp(core[core["src"] == "cleaned"]), "ach": grp(ach), "achTub": grp(ach[tub]), "achNoTub": grp(ach[~tub]),
+       "achTubView": grp(ach[tub & (ach["view"] >= 2)]), "lux": grp(core[core["cls"] == "lux"]),
+       "lfl": grp(ach[ach["br"].between(3, 4) & ach["ba"].between(2, 3) & ach["sl"].between(8, 12)]),
+       "ach4sl11": grp(ach[(ach["br"] >= 4) & (ach["sl"] >= 11)]),
+       "actPot": r2((core["act"] / core["rev"]).median()), "nSeas": int((core["src"] == "seasonal").sum()), "nComp": int((~P["core"]).sum())}
+seg["cls"] = {k: int((core["cls"] == k).sum()) for k in ("upd", "std", "lux")}
+
+# all sizes in the core (cleaned): does 3BR+ hold?
+call = df[df["sr"].isin(pm.CORE)]
+byBr = []
+for lab, m in [("1BR", call["Bedrooms"] <= 1), ("2BR", call["Bedrooms"] == 2), ("3BR", call["Bedrooms"] == 3), ("4BR", call["Bedrooms"] == 4), ("5BR+", call["Bedrooms"] >= 5)]:
+    d = call[m]
+    byBr.append({"label": lab, "n": len(d), "med": r0(d["Revenue Potential"].median()), "p25": r0(d["Revenue Potential"].quantile(.25)), "p75": r0(d["Revenue Potential"].quantile(.75)),
+                 "sleeps": r0(d["Sleeps"].median()), "adr": r0(d["ADR"].median()), "occ": r2(d["Occupancy"].median() * 100, 0)})
+
+# ---------------------------------------------------------------- 2. subregions, Gardiner, seasonality
+seasM = RA["pool"]["seasonality"]
 sub = []
 for k, *_ in pm.SUBREGIONS:
     d = df[df["sr"] == k]
     d3 = d[d["Bedrooms"] >= 3]
-    s3 = se[(se["sr"] == k) & (se["Bedrooms"] >= 3)]
+    h = P[P["area"] == k]
     sub.append({"key": k, "name": pm.SR[k]["name"], "status": pm.SR[k]["status"], "sub": pm.SR[k]["sub"], "color": pm.SR[k]["color"],
-                "n": len(d), "med": r0(d["Revenue Potential"].median()), "idx": r2(d["idx"].median()),
-                "n3": len(d3), "med3": r0(d3["Revenue Potential"].median()) if len(d3) else None, "p25_3": q(d3["Revenue Potential"], .25), "p75_3": q(d3["Revenue Potential"], .75),
-                "idx3": r2(d3["idx"].median()) if len(d3) else None, "seas": int((se["sr"] == k).sum()), "seas3": len(s3), "seasMed3": r0(s3["Revenue Potential"].median()) if len(s3) else None,
-                "tub3": r2(d3["HAS_hot_tub"].mean()) if len(d3) else None})
-ref = []
-outside = df[df["sr"].isna()].copy()
-outside["Area"] = outside["Area"].replace({"Livingston": "Bozeman"})
-for a in ["Bozeman", "Belgrade & Manhattan", "Big Sky & Gallatin Canyon"]:
-    d = outside[outside["Area"] == a]
-    d3 = d[d["Bedrooms"] >= 3]
-    ref.append({"name": a, "n": len(d), "med": r0(d["Revenue Potential"].median()), "idx": r2(d["idx"].median()), "n3": len(d3), "med3": r0(d3["Revenue Potential"].median()), "idx3": r2(d3["idx"].median())})
+                "n": len(d), "med": r0(d["Revenue Potential"].median()), "idx": r2(d["idx"].median()), "n3": len(d3), "med3": r0(d3["Revenue Potential"].median()) if len(d3) else None,
+                "idx3": r2(d3["idx"].median()) if len(d3) else None, "nSet": len(h), "medSet": r0(h["rev"].median()) if len(h) else None,
+                "summer": (seasM.get(k) or {}).get("jjas"), "winter": (seasM.get(k) or {}).get("winter"), "nRev": (seasM.get(k) or {}).get("n")})
+disc = RA["pool"]["disc"]
 
-# Gardiner sample check against the statewide discovery data (Montana STR Revenue Discovery, Snowflake 2026-09)
-disc = pd.DataFrame(json.loads(Path("/Users/ifraham/Work/STRWork/Tools/STRClusterDiscovery/Montana/webpage/data/listings.json").read_text())["listings"])
-disc = disc[disc["region"] == "paradise-valley-yellowstone-north"].copy()
-disc["sr"] = [pm.assign(a, b) for a, b in zip(disc["lat"], disc["lng"])]
-discx = []
-for k in pm.CORE:
-    g = disc[(disc["sr"] == k) & (disc["bd"] >= 3)]
-    discx.append({"key": k, "n3": len(g), "medP": r0(g["revP"].median()), "medA": r0(g["revA"].median()), "all": int((disc["sr"] == k).sum())})
+# ---------------------------------------------------------------- 3. design references and amenity library (photo picks checked on the contact sheets)
+IDX = {x["id"]: n for n, x in enumerate(SET)}
+BYN = {n: x["id"] for n, x in enumerate(SET)}
+REFS = [(4, [0, 1, 7]), (14, [2, 0, 4]), (34, [0, 1, 2]), (16, [1, 3, 0]), (45, [1, 0, 7]), (46, [1, 5, 7]),
+        (3, [1, 0, 3]), (10, [2, 1, 6]), (47, [0, 4, 2]), (11, [1, 0, 6]), (15, [0, 1, 4]), (17, [0, 1, 2]),
+        (0, [0, 2, 3]), (1, [0, 2, 4]), (53, [1, 2, 4]), (7, [0, 5, 6])]
+LIB = [
+    {"key": "view", "title": "A deck or porch that faces the view", "call": "Buy it", "kind": "buy",
+     "why": "The structural item. Homes whose photos show a clear mountain view from the deck or great room earn more after size, finish and hot tub are allowed for; a view seen only from the living room, with no outdoor space facing it, does not carry the same premium.",
+     "shots": [(3, 1, "Plain stamped-concrete patio with Adirondack chairs, ordinary house at Corwin Springs", "ordinary"), (11, 0, "Covered deck above the river on an ordinary single-storey house", "ordinary"),
+               (21, 5, "Covered porch along a barn-style cabin", "upgraded"), (33, 2, "Wraparound porch with rockers near Chico (seasonal listing)", "upgraded")]},
+    {"key": "hot_tub", "title": "Hot tub on the view side", "call": "Must have", "kind": "add",
+     "why": "The most robust signal in the data: listed in 19 of 46 core homes and worth about a third more revenue after size, finish and view are allowed for. Every successful example here is an ordinary open tub on a deck; a roof over it helps in winter.",
+     "shots": [(4, 1, "Open tub on the deck edge, ordinary house on the Emigrant bench", "ordinary"), (14, 0, "Open tub in the snow facing Emigrant Peak", "ordinary"),
+               (10, 1, "Standard tub on a 1990s two-storey's deck", "ordinary"), (34, 0, "Tub under a timber roof, ordinary Gardiner house (seasonal listing)", "upgraded")]},
+    {"key": "fire_pit", "title": "Fire pit with seating", "call": "Add", "kind": "add",
+     "why": "Cheap ($6.5–9k in the sheets) and common among the stronger ordinary homes. A stone ring and chairs is all the successful examples use.",
+     "shots": [(19, 3, "Stone ring and Adirondack chairs by the creek", "ordinary"), (8, 5, "Stone ring on open range (luxury home, ordinary pit)", "ordinary"), (38, 2, "Gas fire table under string lights", "upgraded")]},
+    {"key": "game_room", "title": "Bunk room or game room", "call": "Add where a room converts", "kind": "fix",
+     "why": "How a 3BR sleeps 8–10: the sheets convert an office, den or garage ($10–60k). Game rooms show up in only 5 ordinary homes, too few to price.",
+     "shots": [(50, 6, "Twin bunks in a plain bedroom (seasonal listing)", "ordinary"), (23, 3, "Pool table in a knotty-pine family room", "ordinary"), (5, 1, "Ping-pong and foosball in a dark-painted game room", "upgraded")]},
+    {"key": "sauna", "title": "Sauna", "call": "Optional", "kind": "add",
+     "why": "Two ordinary homes list one: an anecdote, not evidence. The sheets budget $16–25k for a barrel sauna; treat it as a differentiator after the hot tub, not before.",
+     "shots": [(6, 4, "Cedar cabinet sauna on a covered patio, Hoppers", "ordinary"), (4, 2, "Barrel sauna with a view window", "upgraded")]},
+    {"key": "interior", "title": "Interior refresh", "call": "Fix", "kind": "fix",
+     "why": "Updated interiors earn more in the raw medians, but much of that gap travels with hot tubs and views: after those, a finish step adds an estimated 13% (uncertain). A clean, warm standard interior is enough; spend on the outdoor package first.",
+     "shots": [(3, 4, "Standard honey-pine kitchen in a house that earns $192k", "ordinary"), (15, 0, "Knotty-pine vault with big view windows", "ordinary"),
+               (11, 6, "Grey-and-white kitchen refresh in an ordinary single-storey house", "upgraded"), (14, 4, "White kitchen with open shelving", "upgraded")]},
+]
+# the photo indexes above were chosen on the first-pass contact sheets; n = position in bb_set.json
+WEAK = []  # filled below: ordinary homes earning the least, for contrast
 
-# ---------------------------------------------------------------- 2. the 3BR+ segment
-core = df[df["sr"].isin(pm.CORE)]
-c3 = core[core["Bedrooms"] >= 3].copy()
-c12 = core[core["Bedrooms"].between(1, 2)]
-s3 = se[se["sr"].isin(pm.CORE) & (se["Bedrooms"] >= 3)]
-both = pd.concat([c3["Revenue Potential"], s3["Revenue Potential"]])
-seg = {
-    "n": len(c3), "med": r0(c3["Revenue Potential"].median()), "p25": q(c3["Revenue Potential"], .25), "p75": q(c3["Revenue Potential"], .75), "p90": q(c3["Revenue Potential"], .9),
-    "adr": r0(c3["ADR"].median()), "occ": r2(c3["Occupancy"].median() * 100, 1), "rating": r2(c3["Ratings"].median()), "idx": r2(c3["idx"].median()),
-    "nAll": len(core), "medAll": r0(core["Revenue Potential"].median()), "n12": len(c12), "med12": r0(c12["Revenue Potential"].median()),
-    "nSeas": len(s3), "nBoth": len(both), "medBoth": r0(both.median()), "p25Both": q(both, .25), "p75Both": q(both, .75),
-    "ge90": int((c3["Revenue Potential"] >= 90000).sum()), "ge100": int((c3["Revenue Potential"] >= 100000).sum()),
-    "kids": r2(c3["pct_stayed_with_kids"].median(), 0), "group": r2(c3["pct_group_trip"].median(), 0), "pet": r2(c3["pct_stayed_with_a_pet"].median(), 0),
-}
-byBr = []
-for lab, m in [("1BR", core["Bedrooms"] <= 1), ("2BR", core["Bedrooms"] == 2), ("3BR", core["Bedrooms"] == 3), ("4BR", core["Bedrooms"] == 4), ("5BR+", core["Bedrooms"] >= 5)]:
-    d = core[m]
-    byBr.append({"label": lab, "n": len(d), "med": r0(d["Revenue Potential"].median()), "p25": q(d["Revenue Potential"], .25), "p75": q(d["Revenue Potential"], .75),
-                 "sleeps": r0(d["Sleeps"].median()), "baths": r2(d["Baths"].median(), 1), "adr": r0(d["ADR"].median()), "occ": r2(d["Occupancy"].median() * 100, 1)})
-def bands(col, edges, labels, d=c3):
-    out = []
-    for (lo, hi), lab in zip(zip(edges, edges[1:]), labels):
-        g = d[(d[col] > lo) & (d[col] <= hi)]
-        out.append({"label": lab, "n": len(g), "med": r0(g["Revenue Potential"].median()) if len(g) else None})
-    return out
-bySleeps = bands("Sleeps", [0, 6, 8, 10, 99], ["Sleeps up to 6", "7–8", "9–10", "11+"])
-byBaths = bands("Baths", [0, 2, 2.5, 99], ["2 baths or fewer", "2.5", "3+"])
-byRiver = bands("river_km", [-1, 0.3, 1, 3, 99], ["Under 0.3 km (river lots)", "0.3–1 km", "1–3 km", "3 km+"])
-AMEN = [("hot_tub", "HAS_hot_tub", "Hot tub"), ("sauna", "HAS_sauna", "Sauna"), ("game_room", "HAS_game_room", "Game room"), ("fire_pit", "HAS_fire_pit", "Fire pit"),
-        ("outdoor_dining_area", "HAS_outdoor_dining_area", "Outdoor dining"), ("waterfront", "HAS_waterfront", "Waterfront (river)"), ("crib", "HAS_crib", "Crib")]
-amen = []
-for key, col, lab in AMEN:
-    w, wo = c3[c3[col] == 1], c3[c3[col] != 1]
-    amen.append({"key": key, "label": lab, "n": len(w), "nWo": len(wo), "med": r0(w["Revenue Potential"].median()) if len(w) else None,
-                 "medWo": r0(wo["Revenue Potential"].median()) if len(wo) else None, "idx": r2(w["idx"].median()) if len(w) else None, "idxWo": r2(wo["idx"].median()) if len(wo) else None})
-
-# ---------------------------------------------------------------- 3. the 54 homes (ladder, map, design)
-allc = pd.concat([df[df["sr"].isin(KEEP) & (df["Bedrooms"] >= 3)].assign(src="cleaned"), se[se["sr"].isin(KEEP) & (se["Bedrooms"] >= 3)].assign(src="seasonal")])
-allc["rid"] = allc["Listing URL"].astype(str).str.extract(r"rooms/(\d+)")[0]
-assert set(allc["rid"]) == {x["id"] for x in SET} and len(allc) == 54, len(allc)
-q75 = allc["idx"].quantile(0.75)
-FLAGS = [("hot_tub", "HAS_hot_tub"), ("sauna", "HAS_sauna"), ("game_room", "HAS_game_room"), ("fire_pit", "HAS_fire_pit"), ("waterfront", "HAS_waterfront"),
-         ("outdoor_dining_area", "HAS_outdoor_dining_area"), ("pool_table", "HAS_pool_table")]
-FIN_MAP = {"P": "updated", "U": "updated", "S": "standard", "D": "dated"}
-def group(lk):
-    if lk["s"] in ("M", "R"):
-        return "lux"
-    return "upd" if lk["f"] in ("P", "U") else "ord"
-
-
-# hotspots (3BR+, Island Park's rule adapted): DBSCAN 4 km / 3 homes on the top-quarter homes for their size;
-# outline = hull pushed out 0.8 km; counts when the homes inside have a median >= 1.10x the segment's and >= 40% top-quarter.
-top = allc[allc["idx"] >= q75]
-X = np.c_[top["Lat"] * 111, top["Long"] * 111 * np.cos(np.radians(45.5))]
-lab = DBSCAN(eps=4.0, min_samples=3).fit_predict(X)
-HOT, segIdx = [], allc["idx"].median()
-for c in sorted(set(lab) - {-1}):
-    t = top[lab == c]
-    pts = t[["Lat", "Long"]].to_numpy()
-    h = pts[ConvexHull(pts).vertices]
-    cen, kk = h.mean(0), np.array([111.0, 111 * np.cos(np.radians(45.5))])
-    hb = np.array([p + (p - cen) * kk / (np.linalg.norm((p - cen) * kk) + 1e-9) * 0.8 / kk for p in h])
-    ins = allc[MPath(hb).contains_points(allc[["Lat", "Long"]].to_numpy())]
-    ok = ins["idx"].median() >= 1.10 * segIdx and (ins["idx"] >= q75).mean() >= 0.4
-    if ok:
-        nm = "Pray & East River bench" if cen[1] > -110.75 else "Emigrant west bench"
-        HOT.append({"id": "h" + str(c), "name": nm, "n": len(ins), "medIdx": r2(ins["idx"].median()), "medRev": r0(ins["Revenue Potential"].median()),
-                    "top": r2((ins["idx"] >= q75).mean()), "hull": [[r2(a, 5), r2(b, 5)] for a, b in hb], "ids": sorted(ins["rid"].tolist())})
-HOT_OF = {i: h["id"] for h in HOT for i in h["ids"]}
-
-def perf(v):
-    return "top" if v >= q75 else "mid" if v >= allc["idx"].quantile(0.25) else "low"
-
-pts = []
-for _, r in allc.iterrows():
-    lk = LOOK[r["rid"]]
-    pts.append({"id": r["rid"], "t": str(r["Listing_Title"]), "rev": r0(r["Revenue Potential"]), "br": int(r["Bedrooms"]), "ba": r2(r["Baths"], 1), "sl": int(r["Sleeps"]),
-                "adr": r0(r["ADR"]), "occ": r2(r["Occupancy"] * 100, 0), "vs": r2(r["idx"]), "perf": perf(r["idx"]), "area": r["sr"], "src": r["src"],
-                "lat": r2(r["Lat"], 5), "lng": r2(r["Long"], 5), "riverKm": r2(r["river_km"], 1), "yneKm": r0(r["yne_km"]),
-                "f": [k for k, c in FLAGS if r.get(c, 0) == 1], "style": lk["s"], "fin": lk["f"], "grp": group(lk), "hot": HOT_OF.get(r["rid"]),
-                "zoning": r["zoning"] or None, "strict": bool(r["zoning_strict"])})
-pts.sort(key=lambda p: -p["rev"])
-
-# design groups (core only, cleaned and with seasonal)
-def grp_stats(d):
-    out = {}
-    for g in ("lux", "upd", "ord"):
-        x = [p["rev"] for p in d if p["grp"] == g]
-        out[g] = {"n": len(x), "med": r0(np.median(x)) if x else None, "ge100": sum(v >= 100000 for v in x)}
-    return out
-corePts = [p for p in pts if p["area"] in pm.CORE]
-design = {"clean": grp_stats([p for p in corePts if p["src"] == "cleaned"]), "all": grp_stats(corePts),
-          "byBr": {b: grp_stats([p for p in corePts if (p["br"] if p["br"] < 5 else 5) == b]) for b in (3, 4, 5)},
-          "finish": {f: {"n": sum(p["fin"] == f for p in corePts), "med": r0(np.median([p["rev"] for p in corePts if p["fin"] == f])) if any(p["fin"] == f for p in corePts) else None} for f in ("D", "S", "U", "P")},
-          "style": {s: {"n": sum(p["style"] == s for p in corePts), "med": r0(np.median([p["rev"] for p in corePts if p["style"] == s]))} for s in ("H", "L", "B", "M", "R")}}
-
-# ---------------------------------------------------------------- 4. photos
 LAD, AMD = ROOT / "assets" / "buybox" / "ladder", ROOT / "assets" / "buybox" / "amen"
 LAD.mkdir(parents=True, exist_ok=True); AMD.mkdir(parents=True, exist_ok=True)
 CACHE = RS / "photos"; CACHE.mkdir(exist_ok=True)
-IDX = {x["id"]: n for n, x in enumerate(SET)}
-BYN = {n: x["id"] for n, x in enumerate(SET)}
+
+
 def photo_url(lid, k):
     return json.loads((RS / "thumbs" / lid / "page.json").read_text())["photos"][k]
+
 
 def fetch(job):
     lid, k, w, dest = job
@@ -197,96 +174,122 @@ def fetch(job):
         im = Image.open(c).convert("RGB")
         im.thumbnail((w, w))
         im.save(dest, quality=80, optimize=True)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         return f"{lid}/{k}: {e}"
 
-# design comps (n = sheet number in sheets/s0x.jpg -> listing id), photo indexes checked on the contact sheets
-COMPS = {
-    "lux": [(0, [0, 2, 3]), (1, [0, 2, 4]), (53, [1, 2, 4]), (7, [0, 5, 6])],
-    "upd": [(4, [0, 1, 7]), (11, [1, 0, 6]), (46, [1, 5, 7]), (14, [2, 0, 4]), (45, [1, 0, 7]), (16, [1, 3, 0])],
-    "ord": [(3, [1, 0, 3]), (10, [2, 1, 6]), (34, [1, 0, 2]), (15, [0, 1, 4]), (47, [0, 4, 2]), (17, [0, 1, 2])],
-}
-LIB = [
-    {"key": "view", "title": "Mountain-view deck or covered porch", "verdict": "essential", "kind": "buy",
-     "why": "Views are the most-mentioned thing in reviews (43%). A deck or porch facing the Absarokas or Gallatins is structural: it comes with the lot and the house, not the budget.",
-     "shots": [(3, 1, "Ordinary house, Corwin Springs: a plain deck with Adirondack chairs facing the river and peaks ($192k)"), (11, 0, "Covered deck above the river, ordinary single-storey house ($121k)"),
-               (21, 5, "Covered porch on a barn-style cabin ($74k)"), (33, 2, "Wraparound farmhouse porch near Chico ($111k, seasonal)")]},
-    {"key": "hot_tub", "title": "Hot tub with the view", "verdict": "essential", "kind": "add",
-     "why": "13 of the 25 core 3BR+ homes list one; they earn a median $151k vs $75k without (1.79× vs 1.12× size-typical). Addable for about $17k (the sheets' own line).",
-     "shots": [(4, 1, "Hot tub on the deck edge, Emigrant west bench ($189k)"), (14, 0, "Winter hot tub facing Emigrant Peak ($105k)"), (10, 1, "Hot tub on a deck, ordinary 1990s house ($137k)"),
-               (34, 0, "Covered hot tub on an ordinary Gardiner house ($110k, seasonal)")]},
-    {"key": "sauna", "title": "Barrel or cedar sauna", "verdict": "add", "kind": "add",
-     "why": "Five core 3BR+ homes list a sauna (median $144k); it is a differentiator on top of the hot tub, budgeted at about $25k in the sheets.",
-     "shots": [(4, 2, "Barrel sauna with a view window ($189k)"), (6, 4, "Indoor cedar sauna, Hoppers ($164k)")]},
-    {"key": "fire_pit", "title": "Fire-pit circle", "verdict": "add", "kind": "add",
-     "why": "13 of 25 list a fire pit (median $137k vs $91k without). Cheap ($9k in the sheets) and photographs well at dusk.",
-     "shots": [(8, 5, "Stone fire-pit circle on open range ($144k)"), (19, 3, "Creekside fire pit with Adirondack chairs ($84k)"), (38, 2, "Fire pit at night, ordinary house ($72k, seasonal)")]},
-    {"key": "game_room", "title": "Game room or bunk space for groups", "verdict": "add", "kind": "fix",
-     "why": "Four core 3BR+ homes list a game room (median $183k). The sheets convert an office or bonus room to a bunk room (~$20k) and add a pool table (~$20k): this is how a 3BR reaches sleeps 8–10.",
-     "shots": [(5, 1, "Ping-pong and foosball in a barn-style house ($177k)"), (23, 3, "Pool table in an ordinary knotty-pine house ($72k)"), (50, 6, "Bunk room in a group lodge ($209k, seasonal)")]},
-    {"key": "river", "title": "River frontage", "verdict": "nice", "kind": "buy",
-     "why": "Not needed: homes within 0.3 km of the river earn no more than those 1–3 km back ($91k vs $113k median, small samples). Buy it only when the price doesn't carry a waterfront premium.",
-     "shots": [(52, 0, "Log home on the Yellowstone, private fly fishing ($151k, seasonal)"), (46, 0, "River-frontage ranch house on 25 acres ($126k, seasonal)"), (11, 1, "Ordinary house on the river bluff ($121k)")]},
-    {"key": "interior", "title": "Updated interior inside an ordinary shell", "verdict": "essential", "kind": "fix",
-     "why": "The cosmetic lever: ordinary houses with updated interiors earn $121k median (n=7, all 3BR) vs $90k for standard or dated ones. White or warm-wood kitchens, new soft goods and lighting; no new architecture needed.",
-     "shots": [(11, 6, "Updated grey-and-white kitchen in an ordinary single-storey house ($121k)"), (14, 4, "White kitchen and open shelving, ordinary dark-sided house ($105k)"),
-               (15, 0, "Dated but earning: knotty-pine vault with big view windows ($96k)"), (3, 4, "Standard honey-pine kitchen that still earns $192k with 5BR and a view")]},
-]
+
+def shot_home(n):
+    return BYN[n]
+
+
 jobs = [(x["id"], 0, 640, LAD / f"{x['id']}.jpg") for x in SET]
-for g in COMPS.values():
-    for n, ks in g:
-        jobs += [(BYN[n], k, 800, AMD / f"{BYN[n]}_{k}.jpg") for k in ks]
+for n, ks in REFS:
+    jobs += [(BYN[n], k, 800, AMD / f"{BYN[n]}_{k}.jpg") for k in ks]
 for row in LIB:
-    jobs += [(BYN[n], k, 800, AMD / f"{BYN[n]}_{k}.jpg") for n, k, _ in row["shots"]]
+    jobs += [(shot_home(n), k, 800, AMD / f"{shot_home(n)}_{k}.jpg") for n, k, *_ in row["shots"]]
 with ThreadPoolExecutor(10) as ex:
     errs = [e for e in ex.map(fetch, jobs) if e]
 print("photos:", len(jobs), "jobs,", len(errs), "errors", errs[:3])
 
-look = {x["id"]: {"ext": f"assets/buybox/ladder/{x['id']}.jpg", "finish": FIN_MAP.get(LOOK[x["id"]]["f"]), "note": LOOK[x["id"]]["n"], "style": LOOK[x["id"]]["s"]} for x in SET}
-comps = {g: [{"id": BYN[n], "photos": [f"assets/buybox/amen/{BYN[n]}_{k}.jpg" for k in ks]} for n, ks in v] for g, v in COMPS.items()}
-lib = [dict(row, shots=[{"id": BYN[n], "src": f"assets/buybox/amen/{BYN[n]}_{k}.jpg", "cap": cap} for n, k, cap in row["shots"]]) for row in LIB]
+PT = {p["id"]: p for p in pts}
+refs = [{"id": BYN[n], "photos": [f"assets/buybox/amen/{BYN[n]}_{k}.jpg" for k in ks]} for n, ks in REFS if BYN[n] in PT]
+lib = []
+for row in LIB:
+    shots = []
+    for n, k, cap, tier in row["shots"]:
+        hid = shot_home(n)
+        shots.append({"id": hid, "src": f"assets/buybox/amen/{hid}_{k}.jpg", "cap": cap, "tier": tier})
+    lib.append(dict(row, shots=shots))
+# contrast: ordinary (achievable) core homes in the bottom quarter, with what they lack
+lowq = core[core["ach"]]["rev"].quantile(0.25)
+weak = core[core["ach"] & (core["rev"] <= lowq)].sort_values("rev")
+WEAK = [p for p in weak["id"].tolist()][:4]
 
-# ---------------------------------------------------------------- 5. underwriting
+# ---------------------------------------------------------------- 4. underwriting: sheets, comp sets, price
 props = {}
 for p in UWJ["properties"]:
     v = p["versions"][0]
     props[v["number"]] = {"street": p["street"], "url": p["url"], "lat": p["geo"]["lat"] if p.get("geo") else None, "lng": p["geo"]["lng"] if p.get("geo") else None,
                           "area": p["place"]["area"], "areaName": p["place"]["areaName"], "zoning": p["place"].get("zoning"), "details": v.get("details"),
-                          "setup": [{"label": s["label"], "amount": s["amount"]} for s in v["inputs"]["setup"] if s.get("amount")],
-                          "nComps": len(v["comps"]), "compRevs": [c.get("revenue") for c in v["comps"] if c.get("revenue")]}
+                          "setupLines": [{"label": s["label"].strip(), "amount": s["amount"]} for s in v["inputs"]["setup"]],
+                          "opex": v["inputs"]["opex"], "inputs": {k: v["inputs"][k] for k in ("price", "dpPct", "rate", "closingPct", "amortYears", "pmPct")},
+                          "comps": [{"id": c["id"], "rev": c.get("revenue"), "br": c.get("bedrooms"), "sl": c.get("sleeps")} for c in v["comps"]]}
+LIST = {str(l["id"]): l for l in json.loads((ROOT / "data" / "comps.json").read_text())["listings"]}
+compsets = {}
 fin = []
 for f in FIN:
     pr = props[f["file"]]
-    fin.append(dict(f, **{k: pr[k] for k in ("url", "lat", "lng", "areaName", "zoning", "setup", "nComps", "compRevs")}, hot=None))
+    ids = [c["id"] for c in pr["comps"]]
+    key = ",".join(sorted(ids))
+    compsets.setdefault(key, []).append(f["file"])
+    revs = [c["rev"] for c in pr["comps"] if c["rev"]]
+    cl = [PT[i]["cls"] if i in PT else None for i in ids]
+    outside = [i for i in ids if (LIST.get(i) or {}).get("loc") != "Approved core"]
+    small = [c for c in pr["comps"] if (c["br"] or 0) < 3]
+    down = f["price"] * f["dp"]
+    closing = f["price"] * pr["inputs"]["closingPct"]
+    cash = down + closing + f["setup"]
+    tax = next((o["amount"] for o in pr["opex"] if o["label"].startswith("Property Taxes")), None)
+    fin.append(dict(f, url=pr["url"], lat=pr["lat"], lng=pr["lng"], areaName=pr["areaName"], zoning=pr["zoning"], bb=pr["details"].get("bedBathText"), sqft=pr["details"].get("size"),
+                    setupLines=[s for s in pr["setupLines"] if s["amount"]], down=r0(down), closing=r0(closing), cashIn=r0(cash), setupShare=r2(f["setup"] / cash),
+                    taxMo=tax, taxPct=r2(tax * 12 / f["price"] * 100, 2) if tax else None,
+                    comp={"n": len(ids), "med": r0(np.median(revs)), "lux": sum(c == "lux" for c in cl), "outside": len(outside), "small": len(small),
+                          "top": r0(max(revs)), "medNoTop": r0(np.median(sorted(revs)[:-1]))},
+                    beAct=r0(f["be"] / seg["actPot"]), site=next((t for t in RA["lot"]["targets"] if t["id"] == "uw" + str(f["file"])), None)))
+for f in fin:
+    f["comp"]["sharedWith"] = [x for x in next(v for v in compsets.values() if f["file"] in v) if x != f["file"]]
 x = np.array([f["price"] for f in fin], float)
 fit = {}
 for key in ("be", "r5", "r8"):
     y = np.array([f[key] for f in fin], float)
     b, a = np.polyfit(x, y, 1)
     fit[key] = {"a": r0(a), "b": r2(b, 4), "r2": r2(1 - ((y - (a + b * x)) ** 2).sum() / ((y - y.mean()) ** 2).sum(), 3)}
-# price ceilings at realistic revenue levels
-ceil = []
-for rev in (85000, 95000, 105000, 120000, 135000):
-    ceil.append({"rev": rev, "be": r0((rev - fit["be"]["a"]) / fit["be"]["b"]), "r5": r0((rev - fit["r5"]["a"]) / fit["r5"]["b"]), "r8": r0((rev - fit["r8"]["a"]) / fit["r8"]["b"])})
-# which hotspot each target sits in
-for f in fin:
-    if f["lat"] is not None:
-        f["hot"] = next((h["name"] for h in HOT if MPath(np.array(h["hull"])).contains_point((f["lat"], f["lng"]))), None)
-        f["nearHot"] = next((h["name"] for h in HOT if MPath(np.array(h["hull"])).contains_point((f["lat"], f["lng"]), radius=0.012)), None)
+# what each price needs (the sheets' own financing, OPEX and setup, fitted across the four sheets)
+ladder_ach = core[core["ach"]]
+price = []
+for pr_ in (600000, 700000, 759000, 799000, 900000, 975000):
+    be = fit["be"]["a"] + fit["be"]["b"] * pr_
+    r5 = fit["r5"]["a"] + fit["r5"]["b"] * pr_
+    price.append({"price": pr_, "be": r0(be), "beAct": r0(be / seg["actPot"]), "r5": r0(r5),
+                  "shareAch": r2((ladder_ach["act"].dropna() >= be).mean()), "shareAchTub": r2((ladder_ach[ladder_ach["f"].apply(lambda f: "hot_tub" in f)]["act"].dropna() >= be).mean())})
+ceil = {"be105": r0((105000 - fit["be"]["a"]) / fit["be"]["b"]), "be120": r0((120000 - fit["be"]["a"]) / fit["be"]["b"]),
+        "beAct105": r0((105000 * seg["actPot"] - fit["be"]["a"]) / fit["be"]["b"]), "beAct120": r0((120000 * seg["actPot"] - fit["be"]["a"]) / fit["be"]["b"])}
+costs = {}
+for p in props.values():
+    for s in p["setupLines"]:
+        lab = s["label"].lower()
+        k = "hot_tub" if "hot tub" in lab else "sauna" if "sauna" in lab else "fire_pit" if "firepit" in lab or "fire pit" in lab else "dining" if "dining" in lab else \
+            "bunk" if "bunk" in lab or "bedroom" in lab else "game" if "pool table" in lab else "furniture" if "furniture" in lab else None
+        if k and s["amount"]:
+            costs.setdefault(k, []).append(s["amount"])
+costs = {k: [r0(min(v)), r0(max(v)), len(v)] for k, v in costs.items()}
+
+# ---------------------------------------------------------------- 5. reviews by area
+mon_sub = {}
+for p in pts:
+    fp = RS / "reviews" / f"{p['id']}.json"
+    if fp.exists():
+        for rv in json.loads(fp.read_text()).get("reviews", []):
+            g = "gardiner" if p["area"] == "gardiner" else "valley" if p["core"] else "other"
+            mon_sub.setdefault(g, [0] * 12)[int(rv["date"][5:7]) - 1] += 1
+share = REV["share"] if isinstance(REV["share"], dict) else json.loads(REV["share"].replace("'", '"'))
 
 BB = {
-    "generated": "2026-12-03", "snapshot": mc.SNAPSHOT, "seasonalRule": pm.SEASONAL_RULE,
-    "subregions": sub, "reference": ref, "disc": discx, "seg": seg, "byBr": byBr, "bySleeps": bySleeps, "byBaths": byBaths, "byRiver": byRiver, "amen": amen,
-    "pts": pts, "look": look, "design": design, "comps": comps, "lib": lib, "hot": HOT, "q75": r2(q75),
-    "reviews": {"n": REV["n"], "listings": REV["listings"], "share": REV["share"], "months": REV["months"]},
-    "fin": fin, "fit": fit, "ceil": ceil, "reg": REG,
+    "generated": "2026-12-03", "snapshot": mc.SNAPSHOT, "seasonalRule": pm.SEASONAL_RULE, "dup": DUP,
+    "pts": pts, "seg": seg, "byBr": byBr, "subregions": sub, "disc": disc,
+    "tests": {"pool": RA["pool"]["tests"], "seasonal": RA["seasonal"], "model": RA["blind"]["model"], "modelCore": RA["blind"]["model_core"],
+              "hot": {"variants": {k: [{"name": h["name"], "n": h["n"], "ratio": h["ratio"]} for h in v if h["ok"]] for k, v in RA["hotspots"]["variants"].items()}, "perm": RA["hotspots"]["perm"]},
+              "views": {k: RA["views"][k] for k in ("rho_bench", "p_bench", "rho_reviews", "p_reviews", "bank")}, "viewRho": RA["blind"]["rho_view"], "viewP": RA["blind"]["p_view"],
+              "lot": {"rho_acres": RA["lot"]["rho_acres"], "acres": RA["lot"]["acres"]}},
+    "refs": refs, "lib": lib, "weak": WEAK, "costs": costs,
+    "reviews": {"n": REV["n"], "listings": REV["listings"], "share": share, "months": REV["months"], "byArea": mon_sub},
+    "fin": fin, "fit": fit, "price": price, "ceil": ceil, "reg": REG,
     "geo": {"subregions": GEO["subregions"], "river": GEO["river"], "zoning": [z for z in GEO["zoning"] if z["strict"]], "anchor": GEO["anchor"]},
-    "flagLabel": {"hot_tub": "Hot tub", "sauna": "Sauna", "game_room": "Game room", "fire_pit": "Fire pit", "waterfront": "Waterfront", "outdoor_dining_area": "Outdoor dining",
-                  "pool_table": "Pool table", "pickleball": "Pickleball", "lake_access": "Lake access"},
+    "flagLabel": {"hot_tub": "Hot tub", "sauna": "Sauna", "game_room": "Game room", "fire_pit": "Fire pit", "waterfront": "Waterfront", "outdoor_dining_area": "Outdoor dining", "pool_table": "Pool table"},
 }
 (ROOT / "js" / "buybox_data.js").write_text("/* generated by scripts/build_buybox.py — do not edit */\nwindow.BB = " + json.dumps(BB, separators=(",", ":"), ensure_ascii=False) + ";\n", encoding="utf-8")
-print("buybox_data.js:", round((ROOT / "js" / "buybox_data.js").stat().st_size / 1024), "KB;", len(pts), "homes;", len(HOT), "hotspots:",
-      [(h["name"], h["n"], h["medIdx"], h["medRev"]) for h in HOT])
-print("segment:", {k: seg[k] for k in ("n", "med", "p25", "p75", "nBoth", "medBoth")}, "design core:", design["all"])
-print("fit:", fit, "ceilings:", ceil)
-print("targets:", [(f["file"], f["street"], f["hot"], f["nearHot"]) for f in fin])
+print("buybox_data.js:", round((ROOT / "js" / "buybox_data.js").stat().st_size / 1024), "KB;", len(pts), "homes (", len(core), "core )")
+print("seg:", json.dumps({k: seg[k] for k in ("all", "clean", "ach", "achTub", "achNoTub", "lfl", "actPot", "cls")}))
+print("ceil:", ceil, "fit:", fit)
+print("sheets:", [(f["file"], f["comp"], f["cashIn"], f["setupShare"], f["taxPct"], f["beAct"]) for f in fin])
+print("costs:", costs, "weak:", WEAK)

@@ -25,26 +25,26 @@ Everything outside the corridor envelope keeps its Ward area (Bozeman, Belgrade 
 - **Zoning:** Park County's ParkCountyZoning_2025 layer (`../research/pvg/zoning_districts.geojson`). PVZD and O'Rea Creek are "strict" (their use lists leave out whole-home nightly rental; our reading, not a county ruling); the US-89 corridor district is signs only.
 - **Distances:** km to Yellowstone's North Entrance and to the Yellowstone River (OSM centreline, `../notebooks/pvg_river_osm.json`).
 
-## Buy Box page (`buybox.html`)
+## Buy Box page (`buybox.html`, second iteration 2026-12-03)
+
+One evidence-set control (approved core / + comparable areas; cleaned + seasonal / cleaned only / seasonal only) drives every count, chart, the ladder, the amenity table and the map. Sections: hero spec card, the document (Island Park format), 1 market (strip chart of every 3BR+ home with the sheets' cases, size and capacity tables), 2 design (factor panel with regression badges, reference homes by design class, bottom-quarter contrast, buy / fix / add), 3 revenue ladder ($10k bands; bedroom, sleeps, design, hot tub and view filters; CSV export for comp sets), 4 amenities (ordinary homes only, sheet costs, installation photos tagged ordinary / upgraded), 5 location (map, subregion table, tested location factors), 6 guests, 7 underwriting and price (cash breakdown, comp-set review, what each price needs on booked revenue, sheet flags), 8 risks, 9 review notes.
 
 Rebuild:
 1. `python scripts/build_underwritten.py` (if sheets or listings changed).
-2. `python scripts/build_buybox.py` (str env) → `js/buybox_data.js`, `assets/buybox/ladder/` (640 px covers), `assets/buybox/amen/` (800 px comp and amenity photos).
-3. `/Users/ifraham/anaconda3/envs/DLEx/bin/python -I ../research/pvg/make_buybox_docx.py` → `../BuyBox-Paradise Valley-Gardiner.docx` (every figure read from `buybox_data.js`).
-4. `python scripts/docx_to_html.py` renders it between the `BUYBOX-DOC` markers and copies it to `assets/buybox/` for download.
+2. Research inputs (only when re-running the review): `../research/pvg/enrich_site.py` (cadastral parcel, parcels within 400 m, USGS elevation above the river, bank, Base_Table booked revenue → `site.json`) and `../research/pvg/reassess.py` (tests → `reassess.json`), both with the str env.
+3. `python scripts/build_buybox.py` (str env) → `js/buybox_data.js`, `assets/buybox/ladder/`, `assets/buybox/amen/`.
+4. `/Users/ifraham/anaconda3/envs/DLEx/bin/python -I ../research/pvg/make_buybox_docx.py` → `../BuyBox-Paradise Valley-Gardiner.docx`, written into the Island Park document (`../../Island Park - Idaho/BuyBox-Island Park.docx`) as template: same table, categories, shading and Ex. 1–3 link columns.
+5. `python scripts/docx_to_html.py` renders it between the `BUYBOX-DOC` markers and copies it to `assets/buybox/`.
 
-Research inputs (`../research/pvg/`, not published): `bb_set.json` (the 54 3BR+ homes in the core + comparable subregions: 25 + 4 cleaned, 22 + 3 seasonal), `fetch_photos.py` (listing pages, first 8 photos, contact sheets), `look_raw.py` → `look.json` (style and finish judged by eye: M modern, R timber-and-stone lodge, L log, B barn/farmhouse, H ordinary house; finish D/S/U/P), `fetch_reviews.js` → `reviews/` and `reviews_summary.json` (1,245 recent reviews; only aggregate shares are published), `fin.json` (the four sheets solved with `uw-math.js`), `regulatory_checks.json` (zoning, parcels, Gardiner tax).
+Research inputs (`../research/pvg/`, not published): `bb_set.json` (54 3BR+ homes before deduplication), `look_blind.json` (architecture, finish, build level, view 0–3, view from, deck, setting, achievable; rated by a separate pass from `sheets_blind/` contact sheets that carry no revenue), `look.json` (first-pass labels, made on sheets that showed revenue; kept for comparison only), `site.json`, `reassess.json`, `reviews/` and `reviews_summary.json`, `fin.json`, `regulatory_checks.json`. Page JS: `js/buybox/bb-pvg.js` only; CSS: `buybox.css` (Island Park) + `css/pvg.css`.
 
-Page JS: `js/buybox/bb-core.js` (helpers the reused ladder needs), `js/buybox/bb-ladder.js` (Island Park's ladder + `skipEmptyAbove`), `js/buybox/bb-pvg.js` (everything else). CSS: Island Park's `buybox.css` plus `css/pvg.css`.
-
-Findings (2026-12-03):
-- Core 3BR+ (cleaned, n = 25): median $105k, middle half $77–151k; 3BR $92k vs 2BR $57k; 4BR $188k (n = 6). With the seasonal homes (n = 47) the median is still $105k.
-- Within the valley, revenue does not vary with distance to Yellowstone (r = 0.05): one market, one comp pool.
-- Design: luxury new builds $151k (9), ordinary houses with updated interiors $121k (7, all 3BR, equal to luxury at 3BR), ordinary standard / dated $90k (31). Finish moves revenue (dated $77k → designer $228k); log vs ordinary house does not.
-- Hot tub: 13 of 25 have one, $151k vs $75k without. Sleeps 9–10 $137k vs up to 6 $77k; 3+ baths $137k+.
-- Hotspots (DBSCAN 4 km / 3 homes on top-quarter homes, hull + 0.8 km, inside median ≥ 1.10× segment and ≥ 40% top quarter): Pray & East River bench (10 homes, 1.80×, $135k) and Emigrant west bench (6, 1.72×, $115k). All four targets sit in or next to them.
-- Gardiner Gateway has only 2 cleaned 3BR+ homes; the statewide discovery data has 19 at a $87k median revenue potential.
-- Sheet economics (10% down, 7.50%, $210–260k setup): break-even revenue ≈ $27.8k + 9.4% of price, 5% CoC ≈ $41k + 9.9% of price. Preliminary price range $550–800k.
+Findings (second review, 2026-12-03; core, cleaned + seasonal, 46 homes after removing two duplicate listings):
+- Seasonal listings book 86% of modelled revenue vs 88% for cleaned homes and add nothing in the regression: now in the default evidence set.
+- Core 3BR+ median $103k (middle half $77–142k); booked revenue runs 87% of modelled.
+- Ordinary (achievable) homes: with a listed hot tub $122k median (13), without $83k (25). Regression (52 homes, R² 0.53): hot tub +32% (clear), clear view +22% (likely), custom luxury build +44%, finish +13% a step (uncertain); architecture, bench height, parcel size and the host's view tag show nothing.
+- Revenue hotspots dropped: the DBSCAN rule finds a qualifying hotspot in 92% of random shuffles.
+- Gardiner: same revenue level (discovery data), 79% of reviews June–September vs 56–58% in the valley.
+- Sheets: break-even ≈ $27.8k + 9.4% of price (does not depend on the setup budget); a $105–120k house breaks even up to $675–814k on booked revenue, $820–979k on modelled. Like-for-like comps (ordinary 3–4BR, 2–3 BA, sleeps 8–12): 18 homes, median $91k.
 
 ## Underwriting (`underwritten.html`, ported from Island Park 2026-12-03)
 
@@ -61,6 +61,9 @@ Findings (2026-12-03):
 - Main_Sheet lists 123 = 40 Obsidian Rd ($975k) and 124 = 10 Sapphire Ln ($950k); the tabs' Zillow links say the opposite (prices follow the tab numbers).
 - All four sheets carry the same lot, 226,947 sqft; cadastral parcels are 2.5–4.1 acres. 123 and 124 share 4 / 2 and 1,940 sqft.
 - Main_Sheet's rate filter says 7.25%; the tabs use 7.50%.
+- 121, 123 and 124 carry the same 12 comps (5 luxury builds, incl. Eagles Wings $403k); 122's include a Big Sky listing and three 1–2BR homes.
+- 122's property tax is 0.29% of price; the other three 0.66%.
+- Every setup budget carries $50k Misc + $25k design/PM + $18,250 install/staging.
 - "Big Houses Comp" holds three Island Park lodges.
 - The amortization block's Total Paydown column runs $7–9 ahead, as on every UW sheet.
 

@@ -35,7 +35,7 @@
   if (t && window.BB) {
     t.innerHTML = '<div class="bbx-table-wrap"><table class="bbx-table pvg-table"><thead><tr><th>Subregion</th><th>Status</th><th>Homes</th><th>Median</th><th>3BR+</th><th>3BR+ median</th><th>Why</th></tr></thead><tbody>' +
       BB.subregions.map((s) => "<tr><td><span class=\"pvg-sw\" style=\"--c:" + s.color + '"></span><b>' + E(s.name) + "</b></td><td><span class=\"pvg-pill " + ST[s.status][1] + '">' + ST[s.status][0] + "</span></td><td>" + s.n + "</td><td>" + K(s.med) + "</td><td>" + s.n3 + "</td><td>" + K(s.med3) + '</td><td class="pvg-small">' +
-        ({ pinecreek: "Valley benches and river lots; 3BR+ at 1.47× size-typical; holds the Pray & East River hotspot", emigrant: "Emigrant west bench hotspot, Chico Hot Springs; 3BR+ at 1.42×", gardiner: "Yellowstone's North Entrance; thin cleaned sample (seasonal listings dropped by the data test)",
+        ({ pinecreek: "Valley benches and river lots on both banks; 3BR+ at 1.47× size-typical; the most 3BR+ stock", emigrant: "Benches under Emigrant Peak, Chico Hot Springs; 3BR+ at 1.42×", gardiner: "Yellowstone's North Entrance; same revenue level on a summer calendar (79% of reviews June–September); thin cleaned sample",
           hoppers: "Strong rural acreage homes, but Bozeman-facing demand (the “Hooper” area)", northvalley: "Mostly small units, 0.91× size-typical", livingston: "Urban, 0.59× size-typical, own permit system" })[s.key] + "</td></tr>").join("") + "</tbody></table></div>";
   }
 })();
