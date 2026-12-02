@@ -15,7 +15,7 @@
 (function () {
   const UW = window.UW, F = UW.fmt, E = UW.esc;
   const C = (UW.cardsApi = {});
-  const SORTS = { area: "By area (Bozeman → Gardiner)", price: "Price", lowCoc: "Low-case cash on cash", ratio: "Mid revenue ÷ price" };
+  const SORTS = { area: "By area", price: "Price", lowCoc: "Low-case cash on cash", ratio: "Mid revenue ÷ price" };
 
   C.init = function () {
     const ctl = document.getElementById("uw-list-ctl");
@@ -27,7 +27,7 @@
       '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" id="uw-collapse">Collapse all</button>' +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--primary" id="uw-add-btn">+ Add listing</button>';
     const sel = document.getElementById("uw-sort"), dir = document.getElementById("uw-sortdir");
-    const syncDir = () => { dir.textContent = UW.ui.listSort.dir > 0 ? (UW.ui.listSort.key === "area" ? "↓ Bozeman first" : "↓ High to low") : UW.ui.listSort.key === "area" ? "↑ Gardiner first" : "↑ Low to high"; };
+    const syncDir = () => { dir.textContent = UW.ui.listSort.dir > 0 ? (UW.ui.listSort.key === "area" ? "↓ Pine Creek first" : "↓ High to low") : UW.ui.listSort.key === "area" ? "↑ Big Sky first" : "↑ Low to high"; };
     sel.addEventListener("change", () => { UW.ui.listSort.key = sel.value; UW.ui.listSort.dir = 1; syncDir(); C.renderList(); });
     dir.addEventListener("click", () => { UW.ui.listSort.dir *= -1; syncDir(); C.renderList(); });
     syncDir();
@@ -190,7 +190,7 @@
       ' <span class="muted">what the house will be after the plan</span></h4>' +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-act="profile-reset"' + (v.profileEdit ? "" : " disabled") + ">Reset to sheet</button></div>" +
       '<p class="uw-hint">As listed: <strong>' + (pr.asListed.beds == null ? "—" : F.num(pr.asListed.beds) + " / " + F.num(pr.asListed.baths)) + "</strong> bed / bath. " +
-      "Amenities are read from this scenario’s setup items (being added) and the notes (already there); anything not mentioned is 0. Both matching modes rerun as you edit.</p>" +
+      "Amenities are read from this scenario’s setup items (being added), and the notes (already there); anything not mentioned is 0. Both matching modes rerun as you edit.</p>" +
       '<div class="uw-pnums">' + nin("beds", "Bedrooms") + nin("baths", "Baths") + nin("sleeps", "Sleeps") + "</div>" +
       '<div data-d="pflags">' + profileFlagsHtml(p, v) + "</div></section>";
   }
@@ -202,7 +202,7 @@
     const tile = (val, lab) => '<div class="uw-stat"><strong>' + val + "</strong><span>" + lab + "</span></div>";
     if (!s.n) return '<p class="uw-empty">All ' + s.total + " rows are comp errors, so there are no stats.</p>";
     return '<div class="uw-stats">' + tile(s.n + (s.excluded ? '<small class="uw-excl">' + s.excluded + " excluded</small>" : ""), "valid comps") + tile(F.k(s.median), "median revenue") + tile(F.k(s.p25) + "–" + F.k(s.p75), "middle half") +
-      tile(F.k(s.max), "highest") + tile(s.sameArea == null ? "—" : s.sameArea + " of " + s.known, "in the same area") + tile(s.sameLoc == null ? "—" : s.sameLoc + " of " + s.known, "same distance band") + "</div>" +
+      tile(F.k(s.max), "highest") + tile(s.sameArea == null ? "—" : s.sameArea + " of " + s.known, "in the same area") + tile(s.sameLoc == null ? "—" : s.sameLoc + " of " + s.known, "same setting") + "</div>" +
       '<p class="uw-hint">The valid comps’ revenue as it sits in the comp table' + (s.excluded ? " (" + s.excluded + " error row" + (s.excluded === 1 ? "" : "s") + " left out)" : "") + ". It is there to help you set the cases; the page never sets them.</p>";
   }
 
@@ -219,8 +219,9 @@
       (L && (L.pool || L.hotTub) ? row("Already has", [L.pool && "pool", L.hotTub && "hot tub"].filter(Boolean).join(" and ")) : "") +
       row("Why this property", d.why.length ? "<ul>" + d.why.map((w) => "<li>" + E(w) + "</li>").join("") + "</ul>" : '<span class="muted">Nothing listed yet</span>') +
       row("Pin", geo) +
-      (p.place ? row("Distance to town", F.km(p.place.centerKm) + ' <span class="muted">(' + E(p.place.loc) + ", straight line to the nearest town or resort centre)</span>") +
-        row("Area", E(p.place.areaName)) : "") + "</dl>";
+      (p.place ? row("Distance to Yellowstone", F.km(p.place.beachKm) + ' <span class="muted">(North Entrance, straight line)</span>') + row("Distance to the river", F.km(p.place.snowKm) + ' <span class="muted">(Yellowstone River)</span>') +
+        (p.place.hot ? row("Revenue hotspot", E(UW.hotName(p.place.hot))) : "") +
+        row("Subregion", E(p.place.areaName)) + row("Market status", E(p.place.loc)) + row("Comp pool", E(UW.poolName(p.place.zone))) : "") + "</dl>";
   }
 
   // Tabs: the Sheet (the scenario's CSV, drawn as the sheet) first; the comp set, target
@@ -263,7 +264,9 @@
     const pane = (k, html) => '<div class="uw-pane" role="tabpanel" data-pane="' + k + '" id="uw-pane-' + pid + "-" + k + '" aria-labelledby="uw-tab-' + pid + "-" + k + '"' + (k === tab ? "" : " hidden") + ">" + html + "</div>";
 
     const details = '<section class="uw-box"><h4>Property details</h4><div data-d="details">' + d.details + "</div>" +
-      '<p class="uw-hint">Area and distance band come from the pin: the area is the nearest Airbnb listing’s, and the band is the straight-line distance to the nearest town or resort centre. Match by location keeps to the target’s area.</p>' +
+      '<div class="uw-form uw-form--tight"><label for="wf-' + pid + '">Market status</label><select id="wf-' + pid + '" data-wf="1" data-focus="' + pid + '-wf">' +
+      UW.WATERFRONT_TYPES.map((t) => '<option value="' + t + '"' + (p.waterfront === t ? " selected" : "") + ">" + E(UW.WATERFRONT_LABEL[t]) + "</option>").join("") + "</select></div>" +
+      '<p class="uw-hint">The subregion comes from the pin (the approved-market polygons; outside the corridor, the nearest listing’s reference area). Market status (approved core, comparable, outside) defaults from the subregion and you can change it. Match by location keeps to the target’s comp pool: the three core subregions are one pool, ranked nearest first; Bozeman, Big Sky and Livingston town comps never enter a valley target’s pool.</p>' +
       '<div class="uw-actions uw-actions--tight">' + (p.geo ? '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-act="pin">Adjust pin</button>' :
         '<button type="button" class="uw-btn uw-btn--small" data-act="pin">Place pin on the map</button><button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-act="osm">Look up with OpenStreetMap</button>') +
       (p.pinEdited && isUW ? '<button type="button" class="uw-linkbtn" data-act="pin-reset">Use the geocoded pin</button>' : "") + "</div>" +
@@ -348,7 +351,7 @@
       '<button type="button" class="uw-btn uw-btn--small" data-act="show"' + (p.geo ? "" : " disabled") + ">Find comps on the map</button></div></div>" +
       (v.comps.length ? '<p class="uw-hint">' + E(compSummary(v)) + " Rows are never changed or removed automatically.</p>" +
         '<div class="table-scroll"><table class="data-table uw-comps"><thead><tr>' + UW.headerOf(v).map((h) => '<th scope="col" class="uw-sheetcol">' + E(h) + "</th>").join("") +
-        '<th scope="col" class="uw-x">Baths</th><th scope="col" class="uw-x">Area</th><th scope="col" class="uw-x">Distance band</th><th scope="col" class="uw-x">Distance to target</th><th scope="col" class="uw-x">Match</th><th scope="col" class="uw-x">Audit</th><th scope="col" class="uw-x"><span class="uw-sr">Remove</span></th></tr></thead><tbody>' +
+        '<th scope="col" class="uw-x">Baths</th><th scope="col" class="uw-x">Subregion</th><th scope="col" class="uw-x">Status</th><th scope="col" class="uw-x">Distance to target</th><th scope="col" class="uw-x">Match</th><th scope="col" class="uw-x">Audit</th><th scope="col" class="uw-x"><span class="uw-sr">Remove</span></th></tr></thead><tbody>' +
         rows + "</tbody></table></div>" + (orderDiffers ? '<p class="uw-hint uw-order-note">Order differs on current data: sorted by the sheet’s revenue (what each row carries into the sheet); the workbook’s current revenue would order some rows differently.</p>' : "") : empty) + "</section>";
   }
   function compSummary(v) {
@@ -413,6 +416,7 @@
     const t = e.target, c = ctx(t);
     if (!c) return;
     if (t.dataset.act === "version") { UW.setVersion(c.p.id, t.value); C.renderCard(c.p.id); return; }
+    if (t.dataset.wf) { UW.setPropertyField(c.p.id, "waterfront", t.value); C.renderCard(c.p.id); }
     if (t.dataset.cmatch) { UW.ui.cmatch[c.p.id] = t.value; C.renderCard(c.p.id); }
     // Comp notes were saved as typed and feed nothing else on the card: no re-render.
   }

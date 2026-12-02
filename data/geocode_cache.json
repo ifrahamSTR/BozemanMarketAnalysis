@@ -1,1 +1,20 @@
-{}
+{
+ "10 Sapphire Ln, Emigrant, MT 59027": {
+  "lat": 45.328414,
+  "lng": -110.817105,
+  "matched": "10 SAPPHIRE LN, EMIGRANT, MT, 59027",
+  "nMatches": 1
+ },
+ "19 Aquila Ln, Emigrant, MT 59027": {
+  "lat": 45.323106,
+  "lng": -110.822011,
+  "matched": "19 AQUILA LN, EMIGRANT, MT, 59027",
+  "nMatches": 1
+ },
+ "40 Obsidian Rd, Livingston, MT 59047": {
+  "lat": 45.395235,
+  "lng": -110.670118,
+  "matched": "40 OBSIDIAN RD, LIVINGSTON, MT, 59047",
+  "nMatches": 1
+ }
+}

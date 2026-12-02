@@ -853,3 +853,8 @@ img { max-width: 100%; display: block; }
 #drivers-table tbody th[scope="row"] { min-width: 130px; }
 .loc-key .loc-key__thin { color: var(--color-text-muted); }
 .loc-key .loc-key__thin::before { display: none; }
+
+/* Buy Boxes page link (buybox.html) in the header nav and the hero */
+.site-nav .site-nav__cta { color: var(--color-primary); font-weight: 700; border-bottom-color: var(--color-accent); }
+.hero-cta { margin: 14px 0 0; }
+.hero-cta .btn { margin-top: 0; }

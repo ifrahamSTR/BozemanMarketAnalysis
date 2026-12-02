@@ -1,8 +1,10 @@
 """
-Build the data behind underwritten.html (Bozeman, Big Sky & Paradise Valley, MT):
+Build the data behind underwritten.html (Paradise Valley–Gardiner, MT, on the Bozeman site; the Island Park /
+Flagstaff comp picker, ported 2026-12-03):
 
-  ../Bozeman Big Sky Paradise Valley - MT - Greater Area.xlsx via ../notebooks/market_common.py -> data/comps.json
-  the town and resort centres distance is measured to, and the bands                           -> data/village.json
+  the market workbook via ../notebooks/uw_market.py (market_common + pvg_market; entire homes) -> data/comps.json
+  North Entrance, subregion polygons, Yellowstone River, zoning districts, towns (../notebooks) -> data/geo.json
+  Google Sheet "Livingston Bozeman Big Sky Underwriting Iqbal" tabs 121-124 (CSV downloads, unedited) -> underwriting/source_csv/*.csv
   underwriting/source_csv/*.csv  (+ data/underwritten_local.json) -> data/underwritten.json
                                                                     data/amortization.json
   underwriting/template/*.csv (the sheet a new listing starts from) -> "templates" in data/underwritten.json
@@ -48,11 +50,12 @@ DATA = ROOT / "data"
 SRC = ROOT / "underwriting" / "source_csv"
 OFFLINE = "--offline" in sys.argv
 
-if not (NB / "market_common.py").exists():
+if not (NB / "uw_market.py").exists():
     sys.exit(f"STOP: {NB / 'market_common.py'} not found. The comp classifications must come from "
              "market_common.load() so they match the main page; not falling back to a re-implementation.")
 sys.path.insert(0, str(NB))
-import market_common as mc  # noqa: E402
+import uw_market as mc  # noqa: E402  (same API as Island Park's market_common)
+import pvg_market as pm  # noqa: E402
 
 COMP_HEADER = ["Listing URL", "Revenue Potential", "Bedrooms", "Sleeps", "ADR", "Occupancy", "HAS_hot_tub", "HAS_pool",
                "HAS_game_room", "HAS_pickleball", "HAS_mini_golf", "HAS_sauna", "HAS_playground", "HAS_waterfront", "Notes"]
@@ -76,7 +79,7 @@ def comp_num(s, kind):
         return None, eu
     v = float(t)
     return (v / 100 if kind == "pct" else v), eu
-CITIES = ["Gallatin Gateway", "Big Sky", "Bozeman", "Belgrade", "Manhattan", "Livingston", "Emigrant", "Pray", "Gardiner", "Three Forks", "Four Corners"]
+CITIES = ["Livingston", "Emigrant", "Pray", "Gardiner", "Bozeman", "Big Sky", "Belgrade", "Gallatin Gateway", "Manhattan", "Corwin Springs", "Jardine"]
 TEMPLATE_DIR = ROOT / "underwriting" / "template"
 # The setup lines every sheet carries, at Galveston file 101's amounts (as js/underwritten/uw-rules.js
 # STANDARD_SETUP): a new listing from the blank template starts with these; "row" is the slot (0 = row 5).
@@ -89,7 +92,8 @@ STANDARD_SETUP = [{"label": "Furniture / Decor / Essentials", "amount": 50000, "
 STANDARD_OPEX = {"internet": 100, "utilities": 500, "pest control": 50, "pool/hot tub maintenance": 200, "outdoor/landscaping": 100,
                  "software": 0, "household supplies": 250, "other": 0, "property taxes (monthly)": 900, "insurance hoi": 600,
                  "capex reserve": 500, "misc": 0, "hoa fees": 0, "pmi": 0}
-MIN_REV = 90000  # default revenue floor for Match by location: Galveston's $90k, also the Montana discovery's high-revenue line
+MIN_REV = None  # no default floor (reviewed 2026-12-03): $90k+ keeps 17 of the 25 core 3BR+ homes and drops the
+               # ordinary ones that earn less, so matched comps would be selected on the outcome; set a floor in the page if wanted.
 
 
 def dump(path, obj):
@@ -106,11 +110,36 @@ def r(x, n=0):
 # 1. Airbnb comps -> data/comps.json
 # ---------------------------------------------------------------------------
 df, P75, P90 = mc.load()
+# Comps are the main page's homes exactly: every Cleaned_Data row is an entire home in this workbook.
+# Areas (the six clusters), setting and tiers as market_common computes them.
 allc = pd.read_excel(mc.XLSX, sheet_name="Cleaned_Data", engine="openpyxl")
 allc = allc[allc["Property ID"].notna()].copy()
 allc["room"] = allc["Listing URL"].astype(str).str.extract(r"rooms/(\d+)")[0]
-assert len(df) == 419 and len(allc) == 446, (len(df), len(allc))
-assert not allc["Exclude_Comp"].astype(bool).any()  # filters nothing in this workbook; noted on the page
+assert len(df) == 419 and len(allc) == 446, (len(df), len(allc))  # 23 private and 4 hotel rooms left out
+# Underwriting-only columns (market_common.load() itself is the main page's and stays as it is):
+# mountain view from Base_Table, km to the nearest lake shore (kept where the shared code reads snow_km),
+# the distance band's in-city flag (none here), condo, and the revenue hotspot each home sits in.
+_bt = pd.read_excel(mc.XLSX, sheet_name="Base_Table", engine="openpyxl", usecols=["Property ID", "SYSTEM_VIEW_MOUNTAIN"]).drop_duplicates("Property ID")
+df = df.merge(_bt, on="Property ID", how="left")
+df["mtn_view"] = df["SYSTEM_VIEW_MOUNTAIN"].fillna(0).eq(1)
+df["snow_km"], df["lake"] = mc.lake_km(df["Lat"], df["Long"])
+df["in_city"] = False
+df["condo"] = df["property_type"].eq("condo")
+df["zoning"] = [pm.zoning_of(a, b) for a, b in zip(df["Lat"], df["Long"])]
+df["zoning_strict"] = [pm.zoning_strict(a, b) for a, b in zip(df["Lat"], df["Long"])]
+HOTSPOTS = mc.hotspots(df)
+HOT_OF = {pid: h["id"] for h in HOTSPOTS for pid in h["members"]}
+df["hot"] = df["Property ID"].astype(str).map(HOT_OF)
+from matplotlib.path import Path as _MPath  # noqa: E402
+_HOT_PATHS = [(h["id"], _MPath(np.asarray(h["hull"], float))) for h in HOTSPOTS]
+
+
+def hot_of(lat, lng):
+    """The hotspot whose outline holds the point (the browser's UWGeo.hotOf), else None."""
+    return next((hid for hid, pth in _HOT_PATHS if pth.contains_point((lat, lng))), None)
+
+
+assert all(hot_of(la, lo) == (None if pd.isna(h) else h) for la, lo, h in zip(df["Lat"], df["Long"], df["hot"])), "hotspot membership: outline test vs the km-grid test"
 
 df["room"] = df["Listing URL"].astype(str).str.extract(r"rooms/(\d+)")[0]
 assert df["room"].notna().all() and (df["room"] == df["Property ID"].str.replace("abnb_", "", regex=False)).all()
@@ -128,13 +157,16 @@ def listing(row):
         "bedrooms": r(row["Bedrooms"], 1), "sleeps": r(row["Sleeps"], 1), "beds": r(row["Bed_Count"], 1), "baths": r(row["Baths"], 1),
         "revenue": r(row["Revenue Potential"], 2), "adr": r(row["ADR"], 4), "occ": r(row["Occupancy"], 6),
         "lat": r(row["Lat"], 6), "lng": r(row["Long"], 6), "zip": None if pd.isna(row["ZIPCODE"]) else str(int(row["ZIPCODE"])),
-        "flags": [k for k, c in zip(FLAG_KEYS, flag_cols) if row[c] == 1],
+        "flags": [k for k, c in zip(FLAG_KEYS, flag_cols) if row[c] == 1] + (["mountain_view"] if row["mtn_view"] else []),
         "fav": int(row["is_guest_favorite"] == 1), "rating": r(row["Ratings"], 2), "reviews": r(row["Reviews"]),
         "quality": QUAL.get(row["Data Quality Category"], row["Data Quality Category"]), "status": row["Listing_Status"],
         "kids": r(row["pct_stayed_with_kids"], 2), "group": r(row["pct_group_trip"], 2),
-        "area": mc.AREA_SHORT[row["Area"]], "loc": row["loc"], "town": False, "zone": mc.AREA_SHORT[row["Area"]], "size": row["size"],
-        "vsSize": r(row["idx"], 3), "sizeTier": row["size_tier"], "sizeTop": row["size_top"],
-        "tier": {"Top 10%": "top10", "Top 25%": "top25"}.get(row["tier"], "bottom75"), "centerKm": r(row[mc.DIST_COL], 3),
+        "area": mc.AREA_SHORT[row["Area"]], "loc": row["loc"], "town": False, "zone": mc.POOL[mc.AREA_SHORT[row["Area"]]], "size": row["size"],
+        "zoning": row["zoning"] or None, "zoningStrict": bool(row["zoning_strict"]),
+        "vsSize": r(row["idx"], 3), "sizeTier": row["size_tier"], "sizeTop": row["size_top"], "condo": bool(row["condo"]),
+        "tier": {"Top 10%": "top10", "Top 25%": "top25"}.get(row["tier"], "bottom75"), "beachKm": r(row[mc.DIST_COL], 3),
+        "snowKm": r(row["snow_km"], 2), "lake": row["lake"], "hot": None if pd.isna(row["hot"]) else row["hot"], "inCity": bool(row["in_city"]), "mtnView": bool(row["mtn_view"]), "type": str(row["property_type"]),
+        "excluded": bool(row["Exclude_Comp"]), "included": bool(row["Include_Comp"]),
     }
 
 
@@ -142,6 +174,16 @@ listings = [listing(row) for _, row in df.iterrows()]
 
 # Area outlines exactly as the main page's overview map draws them (convex hull, 0.35 km buffer).
 coslat = np.cos(np.radians(df["Lat"].mean()))
+
+
+def bbox(g, pad=(0.01, 0.012)):
+    """[south, west, north, east] for a Zillow map search: the 2nd-98th percentile of the listings' coordinates
+    (a few far-out ranches and the Oak Creek Canyon cabins don't stretch it), padded about 1 km."""
+    lo, hi = g[["Lat", "Long"]].min(), g[["Lat", "Long"]].max()  # whole spread: the valley's ranches are the market, not outliers
+    return [round(lo["Lat"] - pad[0], 4), round(lo["Long"] - pad[1], 4), round(hi["Lat"] + pad[0], 4), round(hi["Long"] + pad[1], 4)]
+
+
+GEO_PVG = mc.build_geo()
 areas_out = []
 for a in mc.AREA_ORDER:
     g = df[df["Area"] == a]
@@ -150,9 +192,11 @@ for a in mc.AREA_ORDER:
     c = hull.mean(axis=0)
     kx = np.array([111 * coslat, 111.0])
     buf = [p + ((p - c) * kx / (np.linalg.norm((p - c) * kx) + 1e-9)) * 0.35 / kx for p in hull]
+    _sr = next((x for x in GEO_PVG["subregions"] if x["key"] == mc.AREA_SHORT[a]), None)
     areas_out.append({"id": mc.AREA_SHORT[a], "name": a, "sub": mc.AREA_SUB[a], "color": mc.AREA_COLORS[a],
-                      "n": int(len(g)), "hull": [[round(p[1], 5), round(p[0], 5)] for p in buf],
-                      "label": [round(g["Lat"].quantile(0.9) + 0.003, 5), round(g["Long"].mean(), 5)]})
+                      "status": mc.STATUS[mc.AREA_SHORT[a]], "pool": mc.POOL[mc.AREA_SHORT[a]], **({"rings": _sr["rings"]} if _sr else {}),
+                      "n": int(len(g)), "bbox": bbox(g), "hull": [[round(p[1], 5), round(p[0], 5)] for p in buf],
+                      "label": [round(g["Lat"].median(), 5), round(g["Long"].median(), 5)]})
 
 size_med = df.groupby("size")["Revenue Potential"].median()
 other = allc[~allc["room"].isin(df["room"])]
@@ -160,48 +204,56 @@ DATA.mkdir(exist_ok=True)
 dump(DATA / "comps.json", {
     "source": f"{mc.XLSX.name}, sheet Cleaned_Data, entire homes only (Base_Table.roomType == 'Entire home/apt')",
     "snapshot": mc.SNAPSHOT, "market": mc.MARKET, "n": len(listings), "nCleaned": int(len(allc)), "nOtherRooms": int(len(other)),
-    "excludeCompUsed": False, "guestFavoriteAny": bool(df["is_guest_favorite"].eq(1).any()),
+    "excludeCompUsed": False, "nExcludeComp": int(df["Exclude_Comp"].astype(bool).sum()), "nIncludeComp": int(df["Include_Comp"].astype(bool).sum()), "guestFavoriteAny": bool(df["is_guest_favorite"].eq(1).any()),
     "flagKeys": FLAG_KEYS, "sheetFlags": SHEET_FLAGS,
     "sizeOrder": mc.SIZE_ORDER, "sizeMedian": {s: r(v) for s, v in size_med.items()},
     "locName": mc.LOC_NAME, "locOrder": mc.LOC_ORDER, "locDef": mc.LOC_DEF, "locColors": mc.LOC_COLORS, "zones": [mc.AREA_SHORT[a] for a in mc.AREA_ORDER],
-    "zoneKind": "area", "distLabel": mc.DIST_LABEL, "centers": [{"name": k, "lat": v[0], "lng": v[1]} for k, v in mc.TOWNS.items()], "locBreaksKm": mc.LOC_BREAKS_KM,
-    "minRevDefault": MIN_REV, "marketMedian": r(df["Revenue Potential"].median()), "marketP75": r(P75), "marketP90": r(P90), "areas": areas_out,
+    "zoneKind": "area", "distLabel": mc.DIST_LABEL, "water": mc.WATER,
+    "minRevDefault": MIN_REV, "downtownKm": None, "locBreaksKm": mc.LOC_BREAKS_KM, "marketBbox": bbox(df[df["pool"] == "pvg"]), "marketMedian": r(df["Revenue Potential"].median()), "marketP75": r(P75), "marketP90": r(P90), "areas": areas_out,
     "otherRooms": sorted(other["room"].dropna().tolist()),
     "listings": listings,
 })
 
 # ---------------------------------------------------------------------------
-# 2. Distance anchors -> data/village.json (the town and resort centres, and the band edges)
+# 2. Yellowstone's West Entrance and the bands, lake outlines, revenue hotspots, towns -> data/geo.json
 # ---------------------------------------------------------------------------
-dump(DATA / "village.json", {
-    "source": "Town and resort centres (OpenStreetMap); straight-line (haversine) km to the nearest, as market_common.load()",
-    "centers": [{"name": k, "lat": v[0], "lng": v[1]} for k, v in mc.TOWNS.items()],
-    "breaksKm": mc.LOC_BREAKS_KM, "locOrder": mc.LOC_ORDER,
+GEO = json.loads(mc.GEO.read_text())
+dump(DATA / "geo.json", {
+    "source": GEO["source"],
+    "projection": "x = lat * 111, y = lng * 111 * cos(45.5 deg) (km), as market_common.coords_km",
+    "anchor": dict(GEO["anchor"], breaksKm=mc.LOC_BREAKS_KM), "locOrder": mc.LOC_ORDER,
+    "lakes": GEO["lakes"], "landmarks": GEO["landmarks"], "communities": GEO["communities"],
+    "river": GEO["river"], "subregions": GEO["subregions"], "zoning": GEO["zoning"], "pools": GEO["pools"], "poolNames": GEO["poolNames"], "status": GEO["status"],
+    "hotspots": [{k: v for k, v in h.items() if k != "members"} for h in HOTSPOTS],
+    "hotRule": {"epsKm": mc.HOT_EPS_KM, "minHomes": mc.HOT_MIN, "padKm": mc.HOT_PAD_KM, "minMedIdx": mc.HOT_MIN_IDX, "minTop25": mc.HOT_MIN_TOP},
 })
 LTREE = cKDTree(X)
 AREA_OF = df["Area"].to_numpy()
+WATERFRONT_KEY = {mc.CORE: "Core", mc.COMP: "Comparable", mc.OUT: "Outside"}
 
 
 def place(lat, lng, text=None):
-    """Area, zone (= area) and distance band for a point, by the same rules as the listings."""
-    p = mc.coords_km(pd.DataFrame({"Lat": [lat], "Long": [lng]}))
-    area = AREA_OF[int(LTREE.query(p, k=1)[1][0])]  # the nearest listing's area
-    km = float(mc.town_km([lat], [lng])[0])
-    loc = mc.LOC_ORDER[sum(km > b for b in mc.LOC_BREAKS_KM)]
-    return {"centerKm": round(km, 3), "area": mc.AREA_SHORT[area], "areaName": area, "town": False, "zone": mc.AREA_SHORT[area], "loc": loc}
+    """Subregion (pvg_market polygon, else the nearest reference listing's Ward area), market status, comp pool,
+    km to Yellowstone's North Entrance (haversine) and to the Yellowstone River, zoning district, for a point."""
+    loc, km, city = mc.setting([lat], [lng])
+    lk, which = mc.lake_km([lat], [lng])
+    area = {v: k for k, v in mc.AREA_SHORT.items()}[mc.area_of(lat, lng)]
+    return {"beachKm": round(float(km[0]), 3), "snowKm": round(float(lk[0]), 2), "lake": str(which[0]), "hot": hot_of(lat, lng), "inCity": bool(city[0]),
+            "area": mc.AREA_SHORT[area], "areaName": area, "town": False, "zone": mc.POOL[mc.AREA_SHORT[area]], "loc": str(loc[0]),
+            "zoning": pm.zoning_of(lat, lng) or None, "zoningStrict": bool(pm.zoning_strict(lat, lng)),
+            "waterfrontDefault": WATERFRONT_KEY[str(loc[0])]}
 
 
 # Leave-one-out check of the area rule, reported below.
-LOO = 0
-for k in range(len(df)):
-    d_, j_ = LTREE.query(X[k:k + 1], k=2)
-    LOO += AREA_OF[j_[0][1]] == AREA_OF[k]
+# Consistency check of the area rule: every listing's own point gives back its own area.
+LOO = sum(mc.area_of(la, lo) == mc.AREA_SHORT[a] for la, lo, a in zip(df["Lat"], df["Long"], df["Area"]))
+assert LOO == len(df), (LOO, len(df))
 
 # Fixture for the tests: the build's classification of every listing's point and of a grid
 # over the market, so the browser rules (js/underwritten/uw-geo.js) can be checked against it.
 FIX = ROOT / "tests" / "fixtures"
 FIX.mkdir(parents=True, exist_ok=True)
-grid = [(round(la, 5), round(lo, 5)) for la in np.linspace(45.02, 45.92, 31) for lo in np.linspace(-111.45, -110.50, 31)]
+grid = [(round(la, 5), round(lo, 5)) for la in np.linspace(44.98, 45.79, 34) for lo in np.linspace(-111.40, -110.40, 30)]
 dump(FIX / "place_check.json", {"note": "generated by scripts/build_underwritten.py; the browser's UWGeo.classify must agree on every point",
                                 "points": [dict(lat=la, lng=lo, **place(la, lo)) for la, lo in grid]})
 
@@ -319,7 +371,7 @@ def parse_sheet(path):
     for i in range(hr + 1, tr):
         lab, amt = g(i, hc), money(g(i, hc + 1))  # label kept exactly as written (export writes it back)
         if lab.strip() or amt is not None:
-            setup.append({"label": lab, "amount": amt, "row": i + 1})
+            setup.append({"label": lab, "amount": amt, "row": i + 1, "slot": i - hr - 1})
     lay["setup"] = {"col": chr(65 + hc), "amountCol": chr(66 + hc), "first": hr + 2, "last": tr, "total": A1(tr, hc + 1)}
     setup_total_sheet = money(g(tr, hc + 1))
 
@@ -448,7 +500,7 @@ def parse_sheet(path):
                        "principal1": months[0]["principal"] if months else None, "principal2": months[1]["principal"] if len(months) > 1 else None,
                        "paid2": months[1]["paid"] if len(months) > 1 else None}}
     inputs = {"price": price, "dpPct": dpPct, "rate": rate, "closingPct": closingPct, "mortgageYears": mortgageYears, "amortYears": a_years,
-              "setup": [{"label": s["label"], "amount": s["amount"]} for s in setup],
+              "setup": [{"label": s["label"], "amount": s["amount"], "row": s["slot"]} for s in setup],  # row = its slot, so an unlabeled cost stays put on export
               "opex": [{k: o[k] for k in ("label", "amount", "note", "cleaning") if k in o} for o in opex],
               "cleaningCost": cleaningCost, "cleaningTurns": cleaningTurns,
               "revenue": {c: cases[c].get("revenue") for c in ("low", "mid", "high")},
@@ -705,9 +757,8 @@ def classify(url):
 
 
 # Self-checks on the classifier (cheap; run every build).
-assert classify("https://www.zillow.com/homedetails/123-Example-Rd-Bozeman-MT-59715/12345678_zpid/")["cls"] == "zillow"
-assert classify("Cozy cabin with hot tub - Cabins for Rent in Bozeman, Montana, United States - Airbnb")["cls"] == "badurl"
-assert classify("https://www.airbnb.com/rooms/30326352")["cls"] == "room"  # one of the private / hotel rooms in Cleaned_Data
+assert classify("https://www.zillow.com/homedetails/123-Example-Rd-Island-Park-ID-83429/12345678_zpid/")["cls"] == "zillow"
+assert classify("Cozy cabin with hot tub - Cabins for Rent in Emigrant, Montana, United States - Airbnb")["cls"] == "badurl"
 assert classify("https://www.airbnb.com/rooms/" + listings[0]["id"])["cls"] in VALID
 
 # ---------------------------------------------------------------------------
@@ -954,7 +1005,7 @@ _tv = next((v for p_ in properties for v in p_["versions"] if v["file"] == TEMPL
 DEFAULT_HEADER, DEFAULT_FLAGS = (_tv["compHeader"], _tv["sheetFlags"]) if _tv else \
     (templates[0]["compHeader"], templates[0]["sheetFlags"]) if templates else (COMP_HEADER, SHEET_FLAGS)
 
-# Order: as the areas are ordered (Bozeman, Belgrade, Big Sky, Livingston, Paradise Valley, Gardiner).
+# Order: as the areas are ordered on the main page.
 order = {a: i for i, a in enumerate(mc.AREA_SHORT[x] for x in mc.AREA_ORDER)}
 properties.sort(key=lambda p: (order.get((p["place"] or {}).get("area"), 99), p["street"]))
 porder = {p["id"]: i for i, p in enumerate(properties)}
@@ -1038,9 +1089,9 @@ dump(DATA / "underwritten.json", {
     "generatedFrom": {"csvFolder": "underwriting/source_csv", "files": [p.name for p in files], "workbook": mc.XLSX.name, "snapshot": mc.SNAPSHOT,
                       "local": LOCAL_P.name if LOCAL_P.exists() else None},
     "compHeader": DEFAULT_HEADER, "sheetFlags": DEFAULT_FLAGS, "flagColumns": FLAG_COL, "templateFile": TEMPLATE_FILE, "templates": templates,
-    "rules": {"area": f"the nearest Airbnb listing's area ({LOO} of {len(df)} listings get their own area in a leave-one-out test)",
-              "zone": "the area (Match by location keeps to the target's area)",
-              "loc": "same bands as the listings: straight-line km to the nearest town or resort centre, under 3 / 3-15 / 15+",
+    "rules": {"area": "the approved-market subregion polygon holding the point (notebooks/pvg_market.py), else the nearest reference listing's Ward area",
+              "zone": "the comp pool: Pine Creek & Pray, Emigrant, Chico & Upper Valley and Gardiner Gateway form one core pool (nearest first); every other area is its own pool",
+              "loc": "market status of the area: Approved core / Comparable / Outside the approved market",
               "geocode": "US Census geocoder (address-range interpolation along the street), then OpenStreetMap Nominatim (house-level matches only); "
                          "overrides in data/geocode_overrides.json",
               "default": "the scenario marked default in data/version_labels.json, else the lowest file number"},
@@ -1060,12 +1111,11 @@ def money_s(x):
     return "—" if x is None else f"${x:,.0f}"
 
 
-print(f"comps.json: {len(listings)} entire homes (of {len(allc)} cleaned; {len(other)} private/hotel rooms left out). "
-      f"{sum(x['revenue'] >= MIN_REV for x in listings)} earn ${MIN_REV // 1000}k+ (the default floor).")
-print("  distance bands: " + ", ".join(f"{z} {sum(x['loc'] == z for x in listings)}" for z in mc.LOC_ORDER) +
+print(f"comps.json: {len(listings)} entire homes (of {len(allc)} cleaned; {len(other)} private/hotel rooms left out); no default revenue floor.")
+print("  market status: " + ", ".join(f"{z} {sum(x['loc'] == z for x in listings)}" for z in mc.LOC_ORDER) +
       " · areas: " + ", ".join(f"{a['name']} {a['n']}" for a in areas_out))
-print(f"  area rule for a new point (nearest listing): {LOO} of {len(df)} listings in a leave-one-out test")
-print("village.json: " + str(len(mc.TOWNS)) + " town / resort centres, bands " + ", ".join(mc.LOC_ORDER))
+print(f"  area rule for a point (polygon, else nearest reference listing): {LOO} of {len(df)} listings give back their own area")
+print(f"geo.json: North Entrance, {len(GEO['subregions'])} subregions, river, {len(GEO['zoning'])} zoning polygons, {len(GEO['landmarks'])} landmarks")
 print(f"templates: " + ", ".join(t["file"] for t in templates))
 print(f"underwritten.json: {len(properties)} acquisition targets, {sum(len(p['versions']) for p in properties)} scenarios from {len(files)} files")
 for p in properties:
@@ -1073,7 +1123,7 @@ for p in properties:
     g_ = p["geo"] or {}
     sc = ", ".join(f"{v['label']} {v['scenario']}" + (" (default)" if v["isDefault"] and len(p["versions"]) > 1 else "") for v in p["versions"])
     print(f"  {p['street']:<28} {sc:<40} {pl.get('areaName', '?'):<24} {pl.get('loc', '?'):<12} "
-          f"{pl.get('centerKm', float('nan')):.2f} km  geocode: {g_.get('source', 'FAILED')}{' (approx)' if g_.get('approximate') else ''}")
+          f"{pl.get('beachKm', float('nan')):.2f} km to the North Entrance  {pl.get('areaName')}  zoning: {pl.get('zoning')}  geocode: {g_.get('source', 'FAILED')}{' (approx)' if g_.get('approximate') else ''}")
 V = validation
 print("\nCOMP AUDIT  (workbooks scanned: " + "; ".join(f"{w['file']} snapshot {w['snapshot']}" + (" = source of truth" if i == 0 else "")
                                                      for i, w in enumerate(WBS)) + ")")

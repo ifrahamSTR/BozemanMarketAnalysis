@@ -11,7 +11,7 @@
  *  - the target profile (bedrooms / baths / sleeps and 10 amenity flags, each
  *    with its source: a setup line item, the notes or a default);
  *  - the two matching modes: by location (distance within the same zone,
- *    here the area) and by amenities (the whole market ranked best to worst, nothing excluded,
+ *    here the area, and the same setting) and by amenities (the whole market ranked best to worst, nothing excluded,
  *    in strict priority: bedrooms, sleeps, pool, then the other flags as
  *    Must / Prefer / Ignore; never a blended score).
  * The build (scripts/build_underwritten.py) classifies the sheets' rows with
@@ -103,8 +103,8 @@
   }
   /**
    * Workbook data only:
-   *   "[Location match] 0.8 mi from 123 Example Rd · 3BR/2BA · sleeps 8 · hot tub · 15 km+ out · Paradise Valley"
-   *   "[Amenity match] 6.1 mi from … · 3BR/2BA · sleeps 8 · hot tub + sauna · 2 of 2 preferred · 3–15 km out · Bozeman"
+   *   "[Location match] 0.8 mi from 123 Example Rd · 4BR/3BA · sleeps 12 · hot tub + game room · Approved core · Pine Creek & Pray"
+   *   "[Amenity match] 6.1 mi from … · 4BR/3BA · sleeps 12 · hot tub · 2 of 2 preferred · Approved core · Emigrant, Chico & Upper Valley"
    * No target: no tag and no distance (there is nothing it was matched against).
    */
   function autoNote(l, areaName, target, mode, info) {
@@ -197,12 +197,12 @@
     ["playground", noteRule("play\\s*ground")],
     ["fire_pit", noteRule("fire\\s*pit")],
     ["pool_heater", /heated pool|pool heater/i],
-    ["waterfront", /waterfront|lake ?front|pond ?front|creek ?front|on the (?:lake|pond|creek)|\bdock\b/i],
+    ["waterfront", /waterfront|\bcanal\b|lake ?front|on the lake|bayou|bay ?front|on the bay|\bdock\b|boat slip|gulf[- ]?front|beachfront|oceanfront/i],
   ];
   const money0 = (v) => (v == null || isNaN(v) ? "" : " $" + Math.round(v).toLocaleString("en-US"));
   /**
    * The target as it will be run, read per scenario. Never sets a flag without a source:
-   * setup line items first, then the notes; else 0. (No location rule sets waterfront.)
+   * setup line items first, then the notes, then (waterfront only) the position on the water; else 0.
    * Sleeps, when the notes don't state it, defaults to the median of Cleaned_Data homes with
    * the target's bedroom count, labelled "default: edit".
    */
@@ -220,6 +220,7 @@
       const m = notes.match(re);
       if (m) { flags[f] = 1; src[f] = "notes: " + m[0].trim().replace(/\s+/g, " ").slice(0, 60); }
     });
+    if (!flags.waterfront && (o.loc === "Gulf-front" || o.loc === "Bay / lake")) { flags.waterfront = 1; src.waterfront = "location: " + o.loc; }
     PROFILE_FLAGS.forEach((f) => { if (!flags[f]) src[f] = "nothing mentions it"; });
     const beds = d.targetBeds, baths = d.targetBaths;
     const sleeps = o.sleeps != null ? o.sleeps : o.sleepsMedian ? o.sleepsMedian(beds) : null;
@@ -240,15 +241,18 @@
   // ---------------------------------------------------------------------------
   const flagOf = (l, f) => ((l.flagSet || new Set(l.flags || [])).has(f) ? 1 : 0);
   const bedOk = (lb, tb, pm1) => tb == null || (pm1 ? Math.abs(lb - tb) <= 1 : lb === tb);
+  // A target's setting (kept under the shared "waterfront" key) -> the comps' settings it matches.
+  const WATER_LOC = { Core: ["Approved core"], Comparable: ["Comparable"], Outside: ["Outside the approved market"] };
   /**
-   * Match by location: candidates in the target's zone (here, its area; a toggle),
-   * bedrooms within +/-1 of the target's, ranked by straight-line distance. Amenities play no
-   * part. t: {lat, lng, zone, beds}; rules: {zone, radius}.
+   * Match by location: candidates in the target's zone (here, its comp pool: the three approved core subregions are one pool, every other area its own) and with its market status (both toggles), bedrooms within +/-1 of
+   * the target's, ranked by straight-line distance. Amenities play no part.
+   * t: {lat, lng, zone, waterType, beds}; rules: {zone, water, radius}.
    */
   function matchLocation(cands, t, rules) {
     const out = [];
     cands.forEach((l) => {
       if (rules.zone && t.zone && l.zone !== t.zone) return;
+      if (rules.water && t.waterType && !(WATER_LOC[t.waterType] || []).includes(l.loc)) return;
       if (!bedOk(l.bedrooms, t.beds, true)) return;
       const d = miles(t.lat, t.lng, l.lat, l.lng);
       if (rules.radius != null && d > rules.radius) return;
@@ -375,6 +379,65 @@
     return out;
   }
 
-  return { STANDARD_OPEX, STANDARD_CLEANING, withStandardOpex, STANDARD_SETUP, withStandardSetup, setupKey, SHEET_FLAGS, FLAG_LABEL, CLASSES, TAG, roomId, isZillow, valueChanges, classify, canPick, miles, autoNote, retag, rowFromListing, addToSet, appendDistance, parseNotes,
-    PROFILE_FLAGS, AMENITY_ORDER, MATCH_ONLY, PROFILE_LABEL, profilePrefill, profileWith, amenityInfo, matchLocation, matchAmenity, flagOf };
+  // ---------------------------------------------------------------------------
+  // My comps: comps the user ticked and confirmed, kept as a table shaped like the UW sheet's comp
+  // columns. An entry is {id, tier: low|mid|high|null, edits}; edits hold only what the user changed
+  // (url, revenue, bedrooms, sleeps, adr, occupancy as a fraction, notes, flags {name: 0|1}).
+  // The row is the listing's own comp row with those edits on top. The tier is a colour mark only:
+  // it is never written into the notes or the revenue cases.
+  // ---------------------------------------------------------------------------
+  const MY_TIERS = ["low", "mid", "high"];
+  function myCompRow(l, entry, note) {
+    const row = rowFromListing(l, note), e = (entry && entry.edits) || {};
+    if (typeof e.url === "string" && e.url.trim()) row.url = e.url.trim();
+    ["revenue", "bedrooms", "sleeps", "adr", "occupancy"].forEach((k) => { if (typeof e[k] === "number" && isFinite(e[k])) row[k] = e[k]; });
+    if (typeof e.notes === "string") row.notes = e.notes;
+    row.flags = Object.assign({}, row.flags, e.flags || {});
+    row.tier = entry && MY_TIERS.includes(entry.tier) ? entry.tier : null;
+    return row;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Defaults by size (the user's tables, set for Flagstaff 2026-11-26 and carried to Island Park 2026-11-29; supplied under the "Blue Ridge, GA" name):
+  //  - by bedrooms: cleaning cost per turn, turns a year, CapEx reserve, insurance (HOI), household supplies, software;
+  //  - by property size (sqft): internet, pest control, utilities.
+  // Bedrooms: 1-7, a studio counts as 1 and 8+ as 7. Size: the smallest row whose sqft covers the home
+  // (1,800 sqft -> the 2,000 row), anything over 4,500 uses the 4,500 row. Used only for a new listing
+  // from the blank template; every value stays editable on the Sheet tab.
+  // ---------------------------------------------------------------------------
+  const OPEX_BY_BEDROOMS = {
+    1: { cleaning: 125, capex: 300, insurance: 200, supplies: 125, software: 0, turns: 8.5 },
+    2: { cleaning: 150, capex: 325, insurance: 200, supplies: 125, software: 0, turns: 8 },
+    3: { cleaning: 175, capex: 350, insurance: 250, supplies: 175, software: 0, turns: 7 },
+    4: { cleaning: 225, capex: 400, insurance: 300, supplies: 205, software: 0, turns: 6.25 },
+    5: { cleaning: 275, capex: 500, insurance: 350, supplies: 250, software: 0, turns: 5.5 },
+    6: { cleaning: 350, capex: 600, insurance: 400, supplies: 300, software: 0, turns: 5 },
+    7: { cleaning: 400, capex: 700, insurance: 450, supplies: 330, software: 0, turns: 5 },
+  };
+  const OPEX_BY_SQFT = [
+    { sqft: 1000, internet: 100, pest: 60, utilities: 325 }, { sqft: 1500, internet: 100, pest: 60, utilities: 425 },
+    { sqft: 2000, internet: 100, pest: 60, utilities: 525 }, { sqft: 2750, internet: 100, pest: 75, utilities: 625 },
+    { sqft: 3500, internet: 125, pest: 75, utilities: 700 }, { sqft: 4500, internet: 150, pest: 75, utilities: 825 },
+  ];
+  const bedTier = (beds) => (beds == null || isNaN(beds) ? null : OPEX_BY_BEDROOMS[Math.min(7, Math.max(1, Math.round(beds)))]);
+  const sqftTier = (sqft) => (sqft == null || isNaN(sqft) || sqft <= 0 ? null : OPEX_BY_SQFT.find((t) => sqft <= t.sqft) || OPEX_BY_SQFT[OPEX_BY_SQFT.length - 1]);
+  /**
+   * Inputs for a new blank-template listing with the size defaults on top of the standard ones:
+   * cleaning cost and turns, CapEx, insurance, supplies and software from the bedrooms; internet,
+   * pest control and utilities from the sqft. A missing size leaves those lines at the generic defaults.
+   * Returns {inputs, used: {beds, sqft}} (used = the rows applied, for the message shown).
+   */
+  function withSizeDefaults(inputs, size) {
+    const out = withStandardOpex(inputs), bt = bedTier(size && size.beds), st = sqftTier(size && size.sqft);
+    const put = (label, amount) => { out.opex.filter((o) => setupKey(o.label) === setupKey(label)).forEach((o) => Object.assign(o, { amount, std: 1 })); };
+    if (bt) {
+      put("CapEx Reserve", bt.capex); put("Insurance HOI", bt.insurance); put("Household Supplies", bt.supplies); put("Software", bt.software);
+      out.cleaningCost = bt.cleaning; out.cleaningTurns = bt.turns;
+    }
+    if (st) { put("Internet", st.internet); put("Pest Control", st.pest); put("Utilities", st.utilities); }
+    return { inputs: out, used: { beds: bt ? Math.min(7, Math.max(1, Math.round(size.beds))) : null, sqft: st ? st.sqft : null } };
+  }
+
+  return { MY_TIERS, myCompRow, OPEX_BY_BEDROOMS, OPEX_BY_SQFT, bedTier, sqftTier, withSizeDefaults, STANDARD_OPEX, STANDARD_CLEANING, withStandardOpex, STANDARD_SETUP, withStandardSetup, setupKey, SHEET_FLAGS, FLAG_LABEL, CLASSES, TAG, roomId, isZillow, valueChanges, classify, canPick, miles, autoNote, retag, rowFromListing, addToSet, appendDistance, parseNotes,
+    PROFILE_FLAGS, AMENITY_ORDER, MATCH_ONLY, PROFILE_LABEL, profilePrefill, profileWith, amenityInfo, matchLocation, matchAmenity, flagOf, WATER_LOC };
 });

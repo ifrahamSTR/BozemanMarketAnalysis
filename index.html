@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Bozeman Market Analysis</title>
+<title>Paradise Valley–Gardiner Market Analysis</title>
 <link rel="icon" href="assets/branding/strsearch-logo.webp" type="image/webp" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="css/styles.css?v=20261015-bz4" />
 <link rel="stylesheet" href="css/uw-strip.css?v=20261015-bz4" />
 <link rel="stylesheet" href="css/regulations.css?v=20261015-bz4" />
+<link rel="stylesheet" href="css/buybox.css?v=20261203-pvg1" />
+<link rel="stylesheet" href="css/pvg.css?v=20261203-pvg1" />
 </head>
 <body>
 
@@ -18,9 +20,11 @@
   <div class="site-header__inner">
     <div class="site-header__brand">
       <img class="site-header__logo" src="assets/branding/strsearch-logo.webp" alt="STR Search" />
-      <div class="site-header__title">Bozeman, Big Sky &amp; Paradise Valley, MT <span>STR Market &amp; Location Analysis</span></div>
+      <div class="site-header__title">Paradise Valley–Gardiner, MT <span>Approved market · with the Bozeman &amp; Big Sky research for reference</span></div>
     </div>
     <nav class="site-nav">
+      <a href="#approved">Approved market</a>
+      <a href="buybox.html" class="site-nav__cta">Buy Box</a>
       <a href="#underwriting">Underwriting</a>
       <a href="#market">Market</a>
       <a href="#location">Location</a>
@@ -39,6 +43,20 @@
       <p class="section-kicker">Market &amp; Location Analysis</p>
       <h1 id="hero-title"></h1>
       <p id="hero-sub" class="hero-sub"></p>
+      <p class="hero-cta"><a class="btn btn--primary" href="#approved">The approved market: Paradise Valley–Gardiner</a> <a class="btn btn--alexandria" href="buybox.html">3BR+ Buy Box →</a></p>
+    </div>
+  </section>
+
+  <!-- Approved acquisition market (2026-12-03): subregion polygons from ../notebooks/pvg_market.py; js/pvg-approved.js -->
+  <section id="approved" class="section">
+    <div class="container">
+      <p class="section-kicker">Approved acquisition market</p>
+      <h2>Paradise Valley–Gardiner</h2>
+      <p class="subsection-lede">The approved market runs along the Yellowstone River from Pine Creek to Yellowstone’s North Entrance: <b>Pine Creek &amp; Pray</b>, <b>Emigrant, Chico &amp; Upper Valley</b> and <b>Gardiner Gateway</b>, one market with three subregions and one comp pool. Every listing in the corridor sits in exactly one subregion, drawn as non-overlapping polygons rather than by postal city. Hoppers &amp; Bozeman Pass and North Valley &amp; Livingston rural are comparable pockets to consider; Livingston town is excluded.</p>
+      <div class="pvg-callout">Sections 2–6 below cover the whole Bozeman / Big Sky / Paradise Valley workbook (419 homes) and stay as <b>broader-market reference</b>. The acquisition evidence for the approved market is on the <a href="buybox.html">Buy Box page</a>; targets are underwritten on the <a href="underwritten.html">underwriting map</a> with comps drawn only from the approved core.</div>
+      <div class="pvg-approved-map" id="pvg-map" role="application" aria-label="Map of the six corridor subregions and every listing"></div>
+      <div class="pvg-legend" id="pvg-map-legend"></div>
+      <div id="pvg-table"></div>
     </div>
   </section>
 
@@ -61,7 +79,7 @@
   <!-- Section 2: Market context + revenue by bedroom size -->
   <section id="market" class="section">
     <div class="container">
-      <p class="section-kicker">Section 2</p>
+      <p class="section-kicker">Broader-market reference · Section 2</p>
       <h2>The Market</h2>
       <div id="market-overview-body" class="market-overview"></div>
 
@@ -84,7 +102,7 @@
   <!-- Section 3: Location analysis, organised by bedroom size (js/location.js) -->
   <section id="location" class="section">
     <div class="container">
-      <p class="section-kicker">Section 3</p>
+      <p class="section-kicker">Broader-market reference · Section 3</p>
       <h2>Location Analysis by Bedroom Size</h2>
       <p id="location-lede" class="subsection-lede"></p>
       <iframe class="embedded-map embedded-map--tall" src="assets/overview/bozeman_overview_map.html?v=20261015-bz4" loading="lazy" title="Interactive map of Bozeman, Big Sky and Paradise Valley STR listings by bedroom size, performance against same-size homes, seven reference areas and demand landmarks"></iframe>
@@ -117,7 +135,7 @@
   <!-- Section 4: why location changes the rate (destination context). Content: js/destination.js -->
   <section id="destinations" class="section">
     <div class="container">
-      <p class="section-kicker">Section 4</p>
+      <p class="section-kicker">Broader-market reference · Section 4</p>
       <h2>Why Location Changes the Rate</h2>
       <p id="dest-lede" class="subsection-lede"></p>
       <div id="destination-body"></div>
@@ -131,7 +149,7 @@
   <!-- Section 5: Traveller demographics -->
   <section id="demographics" class="section">
     <div class="container">
-      <p class="section-kicker">Section 5</p>
+      <p class="section-kicker">Broader-market reference · Section 5</p>
       <h2>Traveller Demographics</h2>
       <div id="demographics-intro-body"></div>
       <div class="chart-row">
@@ -152,7 +170,7 @@
   <!-- Section 6: STR regulations, one block per jurisdiction group (Bozeman area, Big Sky, Paradise Valley & Gardiner), from the Montana STR Revenue Discovery research. Content is STR_REGULATIONS.blocks in js/data.js, rendered by js/regulations.js. -->
   <section id="regulations" class="section">
     <div class="container">
-      <p class="section-kicker">Section 6</p>
+      <p class="section-kicker">Broader-market reference · Section 6</p>
       <h2>STR Regulations</h2>
       <p id="regs-lede" class="subsection-lede"></p>
       <div id="regulations-body"></div>
@@ -185,7 +203,9 @@
 <script src="js/charts.js?v=20261015-bz4"></script>
 <script src="js/main.js?v=20261015-bz4"></script>
 <script src="js/regulations.js?v=20261015-bz4"></script>
-<script src="js/underwritten/uw-math.js?v=20261015-bz4"></script>
-<script src="js/underwritten/uw-strip.js?v=20261015-bz4"></script>
+<script src="js/underwritten/uw-math.js?v=20261203-pvg1"></script>
+<script src="js/underwritten/uw-strip.js?v=20261203-pvg1"></script>
+<script src="js/buybox_data.js?v=20261203-pvg1"></script>
+<script src="js/pvg-approved.js?v=20261203-pvg1"></script>
 </body>
 </html>

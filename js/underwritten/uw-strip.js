@@ -24,7 +24,7 @@
     if (!host) return;
     let uw;
     try {
-      uw = await fetch("data/underwritten.json?v=20261011-uw4").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+      uw = await fetch("data/underwritten.json?v=20261203-pvg1").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
     } catch (e) {
       host.innerHTML = '<p class="caption">The underwriting didn’t load here. <a href="underwritten.html">Open the Underwritten Properties page</a>.</p>';
       return;
@@ -35,7 +35,7 @@
       if (l && l.reverted) return null;
       return c || l ? Object.assign({}, c || {}, l || {}) : null;
     };
-    const AREA = { bozeman: "Bozeman", belgrade: "Belgrade & Manhattan", bigsky: "Big Sky & Gallatin Canyon", livingston: "Livingston", paradise: "Paradise Valley", gardiner: "Gardiner" };
+    const AREA = { pinecreek: "Pine Creek & Pray", emigrant: "Emigrant, Chico & Upper Valley", gardiner: "Gardiner Gateway", hoppers: "Hoppers & Bozeman Pass", northvalley: "North Valley & Livingston rural", livingston: "Livingston town", bozeman: "Bozeman", belgrade: "Belgrade & Manhattan", bigsky: "Big Sky & Gallatin Canyon" };
     // A comp row is an error unless the audit (or, for rows added on the map, the picker) says it is a Cleaned_Data entire home.
     const IX = (uw.audit || {}).index || {}, VALID = new Set((uw.audit || {}).valid || ["usable", "possibly"]);
     const isErr = (c) => { const m = String(c.url || "").match(/airbnb\.[a-z.]+\/rooms\/(?:plus\/)?(\d+)/i); if (!m) return true; const ix = IX[m[1]]; return ix ? !VALID.has(ix.cls) : false; };
@@ -60,10 +60,8 @@
     const meets = uwCards.filter((c) => st(c.cases.low.coc) === "good").length;
     const screen = uwCards.filter((c) => c.price && ok(c.rev.mid) && c.rev.mid / c.price >= 0.2).length;
     const lede = document.getElementById("uwx-lede");
-    if (lede && !uwCards.length) lede.innerHTML = "<strong>No targets underwritten here yet.</strong> " + (cards.length ? cards.length + " new listing" + (cards.length === 1 ? "" : "s") + " added on the map so far. " : "") +
-      "Open the underwriting map to add a Zillow listing, rank its nearest $90k+ Airbnb comps and build its comp set. New sheets start with the standard setup and OPEX lines.";
-    else if (lede) lede.innerHTML = "<strong>" + uwCards.length + " acquisition targets</strong> underwritten so far. " + meets + " of " + uwCards.length + " meet the 4% low-case cash-on-cash target, and " + screen +
-      " pass the 20% revenue-to-price screen in the mid case. Pick one to open it on the map with its nearest $90k+ Airbnb comps, its comp set and the full underwriting.";
+    if (lede) lede.innerHTML = "<strong>" + uwCards.length + " acquisition targets</strong> underwritten so far. " + meets + " of " + uwCards.length + " meet the 4% low-case cash-on-cash target, and " + screen +
+      " pass the 20% revenue-to-price screen in the mid case. Pick one to open it on the map with its nearest Airbnb comps, its comp set and the full underwriting.";
     const nErr = cards.reduce((s, c) => s + (c.errors || 0), 0);
     if (lede && nErr) lede.innerHTML += " " + nErr + " comp rows across the sheets are not valid comps (see Data checks).";
 

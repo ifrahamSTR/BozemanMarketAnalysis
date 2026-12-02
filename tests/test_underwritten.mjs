@@ -1,4 +1,4 @@
-// Tests for the Bozeman, Big Sky & Paradise Valley underwriting page (no sheets yet: the blank template). Run: node tests/test_underwritten.mjs
+// Tests for the Paradise Valley–Gardiner, MT (Bozeman site) underwriting page and comp picker. Run: node tests/test_underwritten.mjs
 // (scripts/build_underwritten.py runs it automatically.)
 //  1. Formula check: every underwritten sheet recomputed from its own inputs vs its own outputs.
 //  2. CSV export: each sheet exported with its own inputs keeps every non-comp row byte for
@@ -6,10 +6,11 @@
 //     the amortization block byte for byte, writes inputs where the sheet expects them, and puts
 //     each amenity flag under the sheet's own header (110-112 use Firepit / Outdoor Dining / Pack and Play).
 //  3. Location rules in the browser (uw-geo.js) match the Python build on every point of
-//     tests/fixtures/place_check.json, and every listing's own band / area.
+//     tests/fixtures/place_check.json (subregion, comp pool, market status, km to the North Entrance and to the river,
+//     hotspot), and every listing's own area and setting.
 //  4. Comp classes, the picker (Cleaned_Data entire homes only) and copy rows.
-//  5. The two matching modes: location keeps to the target's area, bedrooms +/-1, nearest
-//     first; amenities rank the whole market (nothing excluded); comp-set tags, no
+//  5. The two matching modes: location keeps to the target's area (one of the five
+//     clusters) and its setting, bedrooms +/-1, nearest first; amenities rank the whole market (nothing excluded); comp-set tags, no
 //     duplicates, the cap of 15.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -22,9 +23,10 @@ const M = require(join(ROOT, "js/underwritten/uw-math.js"));
 const C = require(join(ROOT, "js/underwritten/uw-csv.js"));
 const G = require(join(ROOT, "js/underwritten/uw-geo.js"));
 const R = require(join(ROOT, "js/underwritten/uw-rules.js"));
+const Z = require(join(ROOT, "js/underwritten/uw-zillow.js"));
 const UW = JSON.parse(readFileSync(join(ROOT, "data/underwritten.json"), "utf8"));
 const COMPS = JSON.parse(readFileSync(join(ROOT, "data/comps.json"), "utf8"));
-const VILLAGE = JSON.parse(readFileSync(join(ROOT, "data/village.json"), "utf8"));
+const GEO = JSON.parse(readFileSync(join(ROOT, "data/geo.json"), "utf8"));
 const FIX = JSON.parse(readFileSync(join(ROOT, "tests/fixtures/place_check.json"), "utf8"));
 const src = (f) => readFileSync(join(ROOT, "underwriting/source_csv", f), "utf8");
 const tpl = (f) => readFileSync(join(ROOT, "underwriting/template", f), "utf8");
@@ -67,7 +69,7 @@ for (const { v } of versions) {
   ok(back.length === v.comps.length, `${v.file}: ${back.length} comp rows written back, ${v.comps.length} in the sheet`);
   ok(back.every((r, i) => !i || +r[1].replace(/[$,]/g, "") <= +back[i - 1][1].replace(/[$,]/g, "")), `${v.file}: comp rows not revenue high to low`);
   const byUrl = new Map(v.comps.map((c) => [c.url, c]));
-  ok(back.every((r) => { const c = byUrl.get(r[0]); return c && Math.abs(+r[1].replace(/[$,]/g, "") - c.revenue) < 0.01 && Math.abs(parseFloat(r[5]) / 100 - c.occupancy) < 1e-6 &&
+  ok(back.every((r) => { const c = byUrl.get(r[0]); return c && (r[1] === "" ? c.revenue == null : Math.abs(+r[1].replace(/[$,]/g, "") - c.revenue) < 0.01) && (r[5] === "" ? c.occupancy == null : Math.abs(parseFloat(r[5]) / 100 - c.occupancy) < 1e-6) &&
     L.comps.flags.every((f, k) => +r[6 + k] === (c.flags[f] ? 1 : 0)); }), `${v.file}: a comp value or flag changed on export`);
   // Edited: new price, revenue, and four listings as comps.
   const m = Object.assign({ notes: v.notes, url: v.url }, JSON.parse(JSON.stringify(v.inputs)), { price: 512345, revenue: { low: 101000, mid: 121000, high: 141000 },
@@ -89,7 +91,7 @@ for (const T of UW.templates || []) {
   ok(I.price == null && I.setup.length === 5 && I.setup.every((x) => R.STANDARD_SETUP.some((s) => s.label === x.label && s.amount === x.amount)) && I.opex.every((o) => o.cleaning || o.amount != null) && I.cleaningCost === 275 && ["low", "mid", "high"].every((c) => I.revenue[c] == null),
     "template: revenue not blank, an OPEX line unpriced, or setup isn't exactly the five standard lines");
   ok(Object.keys(T.kept).every((k) => I[k] === T.kept[k] && T.kept[k] === T.sheetInputs[k]), "template: financing / tax assumptions differ from the sheet's");
-  const m = Object.assign(JSON.parse(JSON.stringify(I)), { notes: "Property Details:\n-- Bed / Bath (projected): 3 / 2", url: "https://www.zillow.com/homedetails/1-Test-Rd-Bozeman-MT-59715/1_zpid/", price: 650000,
+  const m = Object.assign(JSON.parse(JSON.stringify(I)), { notes: "Property Details:\n-- Bed / Bath (projected): 3 / 2", url: "https://www.zillow.com/homedetails/1-Test-Rd-Santa-Rosa-Beach-FL-32459/1_zpid/", price: 650000,
     comps: [listings[5], listings[0], listings[12]].map((l) => R.rowFromListing(l, "n")) });
   const out = C.exportSheet(TEXT, m), O = C.parse(out);
   ok(C.amortBlock(out) === C.amortBlock(TEXT), "template: amortization block differs after a new-listing export");
@@ -103,29 +105,41 @@ for (const T of UW.templates || []) {
 
 // ---------------------------------------------------------------------------
 console.log("\n3. LOCATION RULES: browser vs build\n");
-G.init(VILLAGE, listings);
+G.init(GEO, listings);
 {
   let bad = 0;
   for (const p of FIX.points) {
     const c = G.classify(p.lat, p.lng);
-    if (c.loc !== p.loc || c.zone !== p.zone || c.town !== p.town || c.area !== p.area || Math.abs(c.centerKm - p.centerKm) > 0.0015) {
+    if (c.loc !== p.loc || c.hot !== p.hot || c.lake !== p.lake || c.zone !== p.zone || c.town !== p.town || c.area !== p.area || c.inCity !== p.inCity || Math.abs(c.beachKm - p.beachKm) > 0.0015 || Math.abs(c.snowKm - p.snowKm) > 0.011) {
       bad++;
-      if (bad <= 5) fail(`point ${p.lat},${p.lng}: browser ${c.loc}/${c.zone}/${c.area}/${c.centerKm} vs build ${p.loc}/${p.zone}/${p.area}/${p.centerKm}`);
+      if (bad <= 5) fail(`point ${p.lat},${p.lng}: browser ${c.loc}/${c.zone}/${c.area}/${c.beachKm} vs build ${p.loc}/${p.zone}/${p.area}/${p.beachKm}`);
     }
   }
   checks++;
   if (bad) fail(`${bad} of ${FIX.points.length} points disagree`);
   const counts = {};
   FIX.points.forEach((p) => (counts[p.loc] = (counts[p.loc] || 0) + 1));
-  console.log(`  ${bad ? "FAIL" : "ok  "} ${FIX.points.length} points agree on setting, zone, area and distance (${Object.entries(counts).map(([k, v]) => k + " " + v).join(", ")})`);
+  console.log(`  ${bad ? "FAIL" : "ok  "} ${FIX.points.length} points agree on market status, comp pool, subregion and distances to the North Entrance and the river (${Object.entries(counts).map(([k, v]) => k + " " + v).join(", ")})`);
   let own = 0;
-  listings.forEach((l) => { const c = G.classify(l.lat, l.lng); if (c.loc === l.loc && c.town === l.town && c.zone === l.zone && c.area === l.area) own++; });
-  ok(own === listings.length, `listings: ${own} of ${listings.length} get their own band / area`);
-  console.log(`  ok   every listing's own point gives its setting, zone and area (${own} of ${listings.length})`);
-  const a = G.zillowAddress("https://www.zillow.com/homedetails/123-Gallatin-Rd-Gallatin-Gateway-MT-59730/232874173_zpid/");
-  ok(a && a.street === "123 Gallatin Rd" && a.city === "Gallatin Gateway" && a.state === "MT" && a.zip === "59730" && a.zpid === "232874173", "Zillow slug not read: " + JSON.stringify(a));
-  const pl = UW.properties.map((p) => [p, G.classify(p.geo.lat, p.geo.lng)]);
-  ok(pl.every(([p, c]) => c.area === p.place.area && c.loc === p.place.loc), "a target's area / band differs between the browser and the build");
+  listings.forEach((l) => { const c = G.classify(l.lat, l.lng); if (c.town === l.town && c.zone === l.zone && c.area === l.area && c.loc === l.loc && c.inCity === l.inCity && Math.abs(c.beachKm - l.beachKm) < 0.0015 && Math.abs(c.snowKm - l.snowKm) < 0.011) own++; });
+  ok(own === listings.length, `listings: ${own} of ${listings.length} get their own area, setting and distances`);
+  console.log(`  ok   every listing's own point gives its area (cluster), zone, setting and distances (${own} of ${listings.length})`);
+  // A setting chosen on the card wins over the pin.
+  const far = listings.find((l) => l.area === "bozeman");
+  ok(G.classify(far.lat, far.lng, "", "Core").loc === "Approved core" && G.classify(far.lat, far.lng).loc === "Outside the approved market" && G.classify(far.lat, far.lng).waterfrontDefault === "Outside", "a status chosen on the card does not win");
+  ok(G.classify(GEO.anchor.lat, GEO.anchor.lng).beachKm === 0 && G.classify(GEO.anchor.lat, GEO.anchor.lng).area === "gardiner" && G.classify(GEO.anchor.lat, GEO.anchor.lng).loc === "Approved core", "the North Entrance is not 0 km / Gardiner Gateway / approved core");
+  // Pools: the three core subregions share one; Livingston town, Bozeman and Big Sky never join it.
+  ok(["pinecreek", "emigrant", "gardiner"].every((k) => GEO.pools[k] === "pvg") && ["livingston", "bozeman", "bigsky", "belgrade", "hoppers", "northvalley"].every((k) => GEO.pools[k] !== "pvg"), "the core comp pool is wrong: " + JSON.stringify(GEO.pools));
+  ok(listings.filter((l) => l.zone === "pvg").length === 89 && listings.filter((l) => l.zone === "pvg").every((l) => l.loc === "Approved core"), "the core pool does not hold exactly the 89 approved-core homes");
+  // Postal city does not decide: 40 Obsidian Rd, Livingston sits in Pine Creek & Pray; downtown Livingston is excluded.
+  ok(G.classify(45.395235, -110.670118).area === "pinecreek" && G.classify(45.66239, -110.56159).area === "livingston" && G.classify(45.66239, -110.56159).loc === "Outside the approved market", "Obsidian Rd / downtown Livingston classified wrongly");
+  ok(G.classify(45.6655, -110.7183).area === "hoppers" && G.classify(45.6655, -110.7183).loc === "Comparable", "Hoppers is not in the comparable Hoppers & Bozeman Pass subregion");
+  const a = G.zillowAddress("https://www.zillow.com/homedetails/19-Aquila-Ln-Emigrant-MT-59027/12345678_zpid/");
+  ok(a && a.street === "19 Aquila Ln" && a.city === "Emigrant" && a.state === "MT" && a.zip === "59027" && a.zpid === "12345678", "Zillow slug not read: " + JSON.stringify(a));
+  const k = G.zillowAddress("https://www.zillow.com/homedetails/1-Main-St-Gallatin-Gateway-MT-59730/1_zpid/");
+  ok(k && k.city === "Gallatin Gateway" && k.street === "1 Main St", "two-word city not read: " + JSON.stringify(k));
+  const pl = UW.properties.filter((p) => p.geo).map((p) => [p, G.classify(p.geo.lat, p.geo.lng)]);
+  ok(pl.every(([p, c]) => c.area === p.place.area), "a target's area differs between the browser and the build");
 }
 
 // ---------------------------------------------------------------------------
@@ -134,51 +148,60 @@ const byId = new Map(listings.map((l) => { l.flagSet = new Set(l.flags); return 
 const ctx = { byId, index: UW.audit.index || {}, badUrls: UW.audit.badUrls || {} };
 {
   const l = listings[0];
-  ok(R.classify({ url: "https://www.zillow.com/homedetails/1-Main-St-Bozeman-MT-59715/1_zpid/" }, ctx).cls === "zillow", "a Zillow URL is not an error");
-  ok(R.classify({ url: "Cozy cabin - Cabins for Rent in Bozeman" }, ctx).cls === "badurl", "a title is not flagged as a bad URL");
+  ok(R.classify({ url: "https://www.zillow.com/homedetails/1-Main-St-Island-Park-ID-83429/1_zpid/" }, ctx).cls === "zillow", "a Zillow URL is not an error");
+  ok(R.classify({ url: "Cozy cabin - Cabins for Rent in Emigrant" }, ctx).cls === "badurl", "a title is not flagged as a bad URL");
   ok(["usable", "possibly"].includes(R.classify(R.rowFromListing(l, ""), ctx).cls), "a listing's own row is not usable");
   ok(R.classify(R.rowFromListing(l, ""), ctx).changes.length === 0, "a listing's own row shows value changes");
-  ok(!R.canPick(COMPS.otherRooms[0], byId) && COMPS.otherRooms.length === 27, "a private / hotel room can be picked as a comp");
+  ok(COMPS.otherRooms.length === 27 && listings.every((x) => R.canPick(x.id, byId)) && COMPS.otherRooms.every((id) => !R.canPick(id, byId)), "every entire home must be pickable and the 27 private / hotel rooms not");
   const tsv = C.compsTSV([R.rowFromListing(listings[3], "a"), R.rowFromListing(listings[0], "b")]).split("\n");
   ok(tsv.length === 2 && tsv.every((r) => r.split("\t").length === 15) && +tsv[0].split("\t")[1] >= +tsv[1].split("\t")[1], "copied rows are not 15 columns in revenue order");
-  ok(COMPS.n === 419 && listings.every((x) => x.quality === "Good" || x.quality === "Possibly Good"), "comps.json is not the 419 Good / Possibly Good entire homes");
-  console.log("  ok   Zillow URL / title / workbook row classes; private room not pickable; copy rows 15 columns, revenue high to low");
+  ok(COMPS.n === 419 && listings.length === 419, "comps.json is not the 419 entire homes");
+  ok(COMPS.areas.map((a) => a.name).join() === "Pine Creek & Pray,Emigrant, Chico & Upper Valley,Gardiner Gateway,Hoppers & Bozeman Pass,North Valley & Livingston rural,Livingston town,Bozeman,Belgrade & Manhattan,Big Sky & Gallatin Canyon", "the areas are not the six subregions and three reference areas");
+  ok(COMPS.minRevDefault === null && listings.every((l) => l.snowKm >= 0 && l.lake), "a default revenue floor is set, or a listing has no lake distance");
+  console.log("  ok   Zillow URL / title / workbook row classes; 419 entire homes pickable, the 27 rooms not; nine areas; copy rows 15 columns, revenue high to low");
 }
 
 // ---------------------------------------------------------------------------
 console.log("\n5. MATCHING\n");
 {
   const prof = (beds, flags) => ({ beds, baths: 1, sleeps: beds * 2 + 2, flags: Object.fromEntries(R.PROFILE_FLAGS.map((f) => [f, (flags || []).includes(f) ? 1 : 0])) });
-  // A target at Henrys Lake and one on the Reservoir side, from the listings' own area centres.
+  // A target in Pine Creek & Pray and one in Bozeman, at the listings' own area centres.
   const at = (id) => { const ls = listings.filter((l) => l.area === id); const lat = ls.reduce((x, l) => x + l.lat, 0) / ls.length, lng = ls.reduce((x, l) => x + l.lng, 0) / ls.length; return Object.assign({ lat, lng }, G.classify(lat, lng)); };
-  const vt = at("bozeman"), ct = at("paradise");
-  ok(vt.zone === "bozeman" && ct.zone === "paradise", "test targets are not in the expected areas: " + vt.zone + ", " + ct.zone);
-  const above = listings.filter((l) => l.revenue >= COMPS.minRevDefault);
+  const vt = at("pinecreek"), ct = at("bozeman");
+  ok(vt.zone === "pvg" && ct.zone === "bozeman", "test targets are not in the expected pools: " + vt.zone + ", " + ct.zone);
+  const above = listings;
   const vm = R.matchLocation(above, { lat: vt.lat, lng: vt.lng, zone: vt.zone, beds: 3 }, { zone: true });
   const cm = R.matchLocation(above, { lat: ct.lat, lng: ct.lng, zone: ct.zone, beds: 3 }, { zone: true });
-  ok(vm.length > 0 && vm.every((x) => x.l.zone === "bozeman" && Math.abs(x.l.bedrooms - 3) <= 1), "Bozeman target: a match from another area or beyond bedrooms +/-1");
-  ok(cm.length > 0 && cm.every((x) => x.l.zone === "paradise" && Math.abs(x.l.bedrooms - 3) <= 1), "Paradise Valley target: a match from another area or beyond bedrooms +/-1");
+  ok(vm.length > 0 && vm.every((x) => x.l.zone === "pvg" && x.l.loc === "Approved core" && Math.abs(x.l.bedrooms - 3) <= 1), "Pine Creek target: a match outside the core pool (Bozeman, Big Sky or Livingston town) or beyond bedrooms +/-1");
+  ok(cm.length > 0 && cm.every((x) => x.l.zone === "bozeman" && Math.abs(x.l.bedrooms - 3) <= 1), "Bozeman target: a match from another area or beyond bedrooms +/-1");
   ok([vm, cm].every((m) => m.every((x, i) => !i || x.d >= m[i - 1].d)), "location matches are not nearest first");
   const off = R.matchLocation(above, { lat: vt.lat, lng: vt.lng, zone: vt.zone, beds: 3 }, { zone: false });
-  ok(off.length > vm.length && off.some((x) => x.l.zone !== "bozeman"), "turning 'same area' off does not widen the match");
-  console.log(`  ok   location: Bozeman 3BR target ${vm.length} matches (all Bozeman), Paradise Valley 3BR target ${cm.length} (all Paradise Valley), $90k+, nearest first; area off widens to ${off.length}`);
+  ok(off.length > vm.length && off.some((x) => x.l.zone !== "pvg"), "turning 'same pool' off does not widen the match");
+  const gm = R.matchLocation(above, { lat: vt.lat, lng: vt.lng, zone: vt.zone, waterType: "Comparable", beds: 4 }, { zone: false, water: true });
+  ok(gm.length > 0 && gm.every((x) => x.l.loc === "Comparable"), "same status: a comparable-status search matched a home of another status");
+  const gz = R.matchLocation(above, { lat: 45.0351, lng: -110.7127, zone: "pvg", beds: 4 }, { zone: true });
+  ok(gz.length > 0 && gz[0].l.area === "gardiner" && gz.every((x) => x.l.zone === "pvg"), "a Gardiner target's nearest core comp is not in Gardiner Gateway");
+  console.log(`  ok   location: Pine Creek 3BR target ${vm.length} matches (all in the core pool), Bozeman 3BR target ${cm.length} (all Bozeman), nearest first; pool off widens to ${off.length}; a comparable-status 4BR search gets ${gm.length}; a Gardiner 4BR target sees Gardiner comps first (${gz.length} in the core pool)`);
   const am = R.matchAmenity(listings, prof(2, ["hot_tub"]), { bedsExact: true, sleepsWindow: 2, pool: null, prefs: Object.fromEntries(R.AMENITY_ORDER.map((f) => [f, "prefer"])) });
   ok(am.length === listings.length, "amenity ranking dropped homes (it must rank the whole market)");
   const firstOff = am.findIndex((x) => x.bedsTier > 0);
   ok(firstOff < 0 || am.slice(firstOff).every((x) => x.bedsTier > 0), "amenity ranking: an off-bedroom home ranks above an exact one");
-  ok(am[0].l.bedrooms === 2 && am[0].l.flagSet.has("hot_tub") && !am[0].l.flagSet.has("pool"), "amenity ranking: the top home is not a 2BR with a hot tub and no pool");
+  ok(am[0].l.bedrooms === 2 && !am[0].l.flagSet.has("pool"), "amenity ranking: the top home is not a 2BR with no pool (the profile has none)");
+  // Within the same bedroom, sleeps and pool tier, homes with the preferred hot tub come first.
+  const tier = (x) => [x.bedsTier, x.sleepsTier, x.poolOk ? 0 : 1].join();
+  ok(am.every((x, i) => !i || tier(x) !== tier(am[i - 1]) || !(x.l.flagSet.has("hot_tub") && !am[i - 1].l.flagSet.has("hot_tub"))), "amenity ranking: a hot-tub home ranks below one without in the same tier");
   ok(am.findIndex((x) => x.l.bedrooms !== 2) === listings.filter((l) => l.bedrooms === 2).length, "amenity ranking: not every 2BR ranks first");
-  console.log(`  ok   amenities: all ${am.length} homes ranked, bedrooms first; top: ${am[0].l.title} (${am[0].l.bedrooms}BR, hot tub)`);
+  console.log(`  ok   amenities: all ${am.length} homes ranked, bedrooms, sleeps and pool before the hot tub; top: ${am[0].l.title} (${am[0].l.bedrooms}BR, no pool)`);
   // Comp set: tags, no duplicates, cap of 15.
   const t = { lat: ct.lat, lng: ct.lng, street: "123 Example Rd" };
-  const note = (mode) => (l) => R.autoNote(l, "Paradise Valley", t, mode, null);
+  const note = (mode) => (l) => R.autoNote(l, "Bozeman", t, mode, null);
   let rows = [];
   ({ rows } = R.addToSet(rows, cm[0].l, { byId, mode: "location", note: note("location") }));
   let r2 = R.addToSet(rows, cm[0].l, { byId, mode: "location", note: note("location") });
   ok(r2.result === "duplicate" && r2.rows.length === 1, "adding the same comp twice duplicated it");
   r2 = R.addToSet(rows, cm[0].l, { byId, mode: "amenity", note: note("amenity") });
   ok(r2.result === "both" && /^\[Location \+ Amenity match\] /.test(r2.rows[0].notes), "a comp found by both modes is not retagged");
-  ok(/^\[Location match\] \d+\.\d mi from 123 Example Rd · \d+BR\/[\d.]+BA · sleeps \d+/.test(rows[0].notes) && / · (In town \(under 3 km\)|3–15 km out|15 km\+ out) · Paradise Valley$/.test(rows[0].notes),
+  ok(/^\[Location match\] \d+\.\d mi from 123 Example Rd · \d+BR\/[\d.]+BA · sleeps \d+/.test(rows[0].notes) && / · (Approved core|Comparable|Outside the approved market) · Bozeman$/.test(rows[0].notes),
     "auto note not in the expected form: " + rows[0].notes);
   let full = [];
   listings.slice(0, 20).forEach((l) => { full = R.addToSet(full, l, { byId, mode: "location", note: note("location") }).rows; });
@@ -213,6 +236,47 @@ console.log("\nSTANDARD SETUP LINES: every new sheet carries the five, at Galves
 }
 
 // ---------------------------------------------------------------------------
+console.log("\nZILLOW SEARCH LINKS: the frame, the filters, the URL\n");
+{
+  const bad = (m) => fail("zillow: " + m);
+  const parse = (u) => JSON.parse(decodeURIComponent(u.split("searchQueryState=")[1]));
+  const frames = [["approved core", COMPS.marketBbox, listings.filter((l) => l.zone === "pvg")]].concat(COMPS.areas.map((a) => [a.name, a.bbox, listings.filter((l) => l.area === a.id)]));
+  frames.forEach(([name, b, ls]) => {
+    const q = parse(Z.url(b, { beds: 3, baths: 2 })), m = q.mapBounds;
+    if (!(b[0] < b[2] && b[1] < b[3] && m.south === b[0] && m.north === b[2] && m.west === b[1] && m.east === b[3])) bad(name + ": the frame is not south < north, west < east, or was changed");
+    const inside = ls.filter((l) => l.lat >= b[0] && l.lat <= b[2] && l.lng >= b[1] && l.lng <= b[3]).length;
+    if (inside < ls.length * 0.95) bad(name + ": the frame holds only " + inside + " of its " + ls.length + " comps");
+    if (!(m.south > 44.9 && m.north < 45.95 && m.west > -111.6 && m.east < -110.3)) bad(name + ": the frame is not round the Bozeman–Gardiner region");
+  });
+  const q = parse(Z.url(COMPS.marketBbox, { beds: 3, baths: 2.5 }));
+  if (!(Z.url(COMPS.marketBbox).startsWith("https://www.zillow.com/park-county-mt/?searchQueryState=") && q.filterState.beds.min === 3 && q.filterState.baths.min === 2.5 && q.isMapVisible && q.usersSearchTerm === "Park County, MT")) bad("the URL or its filters are not as expected");
+  const any = parse(Z.url(COMPS.marketBbox, { beds: 0, baths: 0 }));
+  if (any.filterState.beds || any.filterState.baths) bad("'Any' beds / baths still sends a minimum");
+  console.log("  " + (failures ? "FAIL" : "ok  ") + " frames for the approved core and the nine areas hold their comps (" + frames.map(([n, , ls]) => ls.length).join(", ") + "); URL = zillow.com/park-county-mt/ + searchQueryState with mapBounds, beds / baths minimums only when set");
+}
+
+// ---------------------------------------------------------------------------
+console.log("\nMY COMPS: a comp's sheet row with the user's edits on top; the Low / Mid / High mark is a colour only\n");
+{
+  const bad = (m) => fail("my comps: " + m);
+  const l = listings[3];
+  const own = R.rowFromListing(l, "n");
+  const plain = R.myCompRow(l, { id: l.id, tier: null, edits: {} }, "n");
+  if (JSON.stringify(Object.assign({}, plain, { tier: undefined })) !== JSON.stringify(Object.assign({}, own, { tier: undefined })) || plain.tier !== null) bad("an unedited entry is not the listing's own row");
+  const e = { id: l.id, tier: "high", edits: { revenue: 99999, bedrooms: 4, sleeps: 9, adr: 301.5, occupancy: 0.5, url: " https://www.airbnb.com/rooms/1 ", notes: "my note", flags: { hot_tub: 0, sauna: 1 } } };
+  const r = R.myCompRow(l, e, "n");
+  if (!(r.revenue === 99999 && r.bedrooms === 4 && r.sleeps === 9 && r.adr === 301.5 && r.occupancy === 0.5 && r.url === "https://www.airbnb.com/rooms/1" && r.notes === "my note" && r.flags.hot_tub === 0 && r.flags.sauna === 1 && r.tier === "high")) bad("edits not applied: " + JSON.stringify(r));
+  if (r.flags.game_room !== own.flags.game_room || l.revenue === 99999) bad("an unedited flag changed, or the listing itself was changed");
+  if (R.myCompRow(l, { id: l.id, tier: "purple", edits: {} }, "n").tier !== null) bad("an unknown mark is kept");
+  if (R.myCompRow(l, { id: l.id, tier: "mid", edits: { notes: "" } }, "n").notes !== "") bad("a notes cell the user emptied comes back");
+  if (R.myCompRow(l, { id: l.id, edits: { revenue: "abc", bedrooms: NaN } }, "n").revenue !== own.revenue) bad("a non-number replaced a value");
+  const a = R.myCompRow(listings[0], { id: listings[0].id, tier: "low", edits: { revenue: 1000 } }, ""), b = R.myCompRow(listings[1], { id: listings[1].id, tier: null, edits: { revenue: 500000 } }, "");
+  const lines = C.compsTSV([a, b]).split("\n");
+  if (!(lines.length === 2 && lines.every((x) => x.split("\t").length === 15) && lines[0].split("\t")[1] === "500000" && lines[1].split("\t")[1] === "1000" && !/low|mid|high/i.test(lines.join("")))) bad("sheet rows: not 15 columns, not revenue high to low on the edited values, or the mark leaked into the text");
+  console.log("  " + (failures ? "FAIL" : "ok  ") + " edits (revenue, bedrooms, sleeps, ADR, occupancy, URL, notes, amenity flags) sit on top of the listing's own row; marks are colour only; copy rows are 15 columns in edited-revenue order");
+}
+
+// ---------------------------------------------------------------------------
 console.log("\nSTANDARD OPEX LINES: every new sheet carries all fifteen, priced (Galveston file 101, rounded)\n");
 {
   const bad = (m) => fail("standard OPEX: " + m);
@@ -222,7 +286,25 @@ console.log("\nSTANDARD OPEX LINES: every new sheet carries all fifteen, priced 
   const kept = R.withStandardOpex({ opex: [{ label: "Property Taxes (Monthly)", amount: 385 }, { label: "PMI", amount: null }], cleaningCost: 150, cleaningTurns: 8 });
   if (!(kept.opex.find((o) => o.label === "Property Taxes (Monthly)").amount === 385 && kept.opex.find((o) => o.label === "PMI").amount === 0 && kept.cleaningCost === 150 && kept.cleaningTurns === 8))
     bad("a priced line or the cleaning cost changed, or a blank line wasn't filled");
+  // Size defaults (the Flagstaff tables): bedrooms -> cleaning x turns, CapEx, insurance, supplies, software; sqft -> internet, pest control, utilities.
+  {
+    const line = (o, l) => o.opex.find((x) => R.setupKey(x.label) === R.setupKey(l)).amount;
+    const blank = { opex: [], cleaningCost: null, cleaningTurns: null };
+    const a = R.withSizeDefaults(blank, { beds: 4, sqft: 2400 }), o = a.inputs;
+    if (!(o.cleaningCost === 225 && o.cleaningTurns === 6.25 && line(o, "CapEx Reserve") === 400 && line(o, "Insurance HOI") === 300 && line(o, "Household Supplies") === 205 && line(o, "Software") === 0)) bad("4 BR defaults are not the 4 BR row");
+    if (!(line(o, "Internet") === 100 && line(o, "Pest Control") === 75 && line(o, "Utilities") === 625 && a.used.sqft === 2750 && a.used.beds === 4)) bad("2,400 sqft is not the 2,750 row");
+    const rows = [[1000, 325, 60], [1001, 425, 60], [1500, 425, 60], [2000, 525, 60], [2750, 625, 75], [3500, 700, 75], [4500, 825, 75], [9000, 825, 75], [400, 325, 60]];
+    rows.forEach(([s, u, p]) => { const x = R.withSizeDefaults(blank, { beds: 3, sqft: s }).inputs; if (line(x, "Utilities") !== u || line(x, "Pest Control") !== p) bad(s + " sqft gives utilities " + line(x, "Utilities") + ", pest " + line(x, "Pest Control")); });
+    const turns = [[0, 1, 8.5], [1, 1, 8.5], [2, 2, 8], [3, 3, 7], [5, 5, 5.5], [6, 6, 5], [7, 7, 5], [9, 7, 5]];
+    turns.forEach(([b, used, t]) => { const x = R.withSizeDefaults(blank, { beds: b, sqft: 1000 }); if (x.used.beds !== used || x.inputs.cleaningTurns !== t) bad(b + " BR gives the " + x.used.beds + " BR row, turns " + x.inputs.cleaningTurns); });
+    const none = R.withSizeDefaults(blank, {});
+    if (!(none.inputs.cleaningCost === 275 && none.inputs.cleaningTurns === 6 && line(none.inputs, "Utilities") === 500 && none.used.beds === null && none.used.sqft === null)) bad("no size should leave the generic defaults");
+    const half = R.withSizeDefaults(blank, { beds: 2 });
+    if (!(half.inputs.cleaningCost === 150 && line(half.inputs, "Utilities") === 500)) bad("bedrooms only: sqft lines should stay generic");
+    console.log("  ok   size defaults: 4 BR / 2,400 sqft -> cleaning $225 x 6.25, CapEx $400, insurance $300, supplies $205; internet $100, pest $75, utilities $625 (2,750 row); sqft and bedroom edges; no size = generic");
+  }
   // Exported from this site's new-listing template (blank lines and all), every OPEX row has a value; zeros show as "$ -".
+
   const tdir = (UW.templates || []).some((t) => t.file === UW.templateFile) ? "underwriting/template" : "underwriting/source_csv";
   const TT = readFileSync(join(ROOT, tdir, UW.templateFile), "utf8"), L0 = C.locate(C.parse(TT).rows);
   const base = (UW.templates || []).find((t) => t.file === UW.templateFile) || UW.properties.flatMap((p) => p.versions).find((v) => v.file === UW.templateFile);

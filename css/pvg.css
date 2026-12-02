@@ -1,0 +1,65 @@
+/* Paradise Valley–Gardiner buy box and approved-market additions (2026-12-03), on top of buybox.css */
+.pvg-small { font-size: 0.78rem; }
+.pvg-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 18px; }
+.pvg-pill { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.pvg-pill--core { background: #fbe3df; color: #8f2a22; }
+.pvg-pill--comp { background: #e1ecf7; color: #234d77; }
+.pvg-pill--out { background: #eceef1; color: #4a525c; }
+.pvg-pill--ref { background: transparent; color: var(--color-text-muted); border: 1px dashed #b7c0c8; }
+.pvg-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--c); margin-right: 6px; vertical-align: 0; }
+.pvg-table td, .pvg-table th { vertical-align: top; }
+.pvg-table tr.pvg-ref td { color: var(--color-text-muted); }
+.pvg-table tr.pvg-in td:first-child b { color: var(--color-primary); }
+.pvg-reads { margin-top: 14px; gap: 12px; }
+.pvg-bar { position: relative; display: block; min-width: 140px; height: 20px; background: rgba(120, 130, 140, 0.12); border-radius: 4px; overflow: hidden; }
+.pvg-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #b7c0c8; border-radius: 4px; }
+.pvg-bar--in i { background: #5f9e8f; }
+.pvg-bar b { position: relative; z-index: 1; font-size: 0.78rem; line-height: 20px; padding-left: 6px; }
+.pvg-row { display: grid; grid-template-columns: 220px 1fr; gap: 10px; align-items: center; margin: 5px 0; font-size: 0.86rem; }
+.pvg-gtiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 10px 0 16px; }
+.pvg-gtile { border: var(--hairline); border-top: 5px solid var(--c); border-radius: 8px; padding: 12px 14px; background: var(--color-surface); }
+.pvg-gtile__k { font-weight: 700; font-size: 0.86rem; margin: 0 0 4px; }
+.pvg-gtile__v { font-size: 1.7rem; font-weight: 800; margin: 0 0 2px; color: var(--color-primary); }
+.pvg-gtile p { margin-bottom: 4px; }
+.pvg-h4 { margin: 18px 0 2px; }
+.pvg-comps { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 8px; }
+.pvg-comp .bbx-comp__photos { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; gap: 3px; height: 170px; }
+.pvg-comp .bbx-comp__photos button { padding: 0; border: 0; background: none; cursor: zoom-in; overflow: hidden; }
+.pvg-comp .bbx-comp__photos button:first-child { grid-row: span 2; }
+.pvg-comp .bbx-comp__photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pvg-comp__rev { margin: 4px 0 2px; font-size: 0.86rem; }
+.pvg-tag { display: inline-block; font-size: 0.7rem; font-weight: 700; padding: 1px 7px; border-radius: 4px; background: var(--c); color: #fff; }
+.pvg-seas { color: #8a5a00; font-weight: 600; }
+.pvg-ctl { flex-wrap: wrap; margin: 8px 0 12px; }
+.pvg-gap { margin-left: 14px; }
+.pvg-kind { font-size: 0.72rem; font-weight: 700; color: var(--color-text-muted); }
+.pvg-kind--buy { color: #8f2a22; }
+.pvg-kind--fix { color: #8a5a00; }
+.pvg-kind--add { color: #15603e; }
+.pvg-bfa h4 { margin-top: 0; }
+.pvg-bfa ul { margin: 0; padding-left: 18px; font-size: 0.88rem; }
+.pvg-bfa--buy { border-top: 4px solid #c0473f; }
+.pvg-bfa--fix { border-top: 4px solid #d99132; }
+.pvg-bfa--add { border-top: 4px solid #2e7d6b; }
+.pvg-map { height: 600px; border: var(--hairline); border-radius: var(--radius); isolation: isolate; }
+.pvg-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.8rem; margin: 8px 0 12px; color: var(--color-text-muted); }
+.pvg-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.pvg-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--c); border: 1px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2); }
+.pvg-dot--hollow { background: transparent; border: 2px solid #6b7280; box-shadow: none; }
+.pvg-line { display: inline-block; width: 22px; height: 0; border-top: 2px dashed var(--c); }
+.pvg-line--solid { border-top-style: solid; }
+.pvg-mk span { display: inline-block; transform: translate(-50%, -50%); white-space: nowrap; font-size: 11px; font-weight: 700; color: #7a2e0e; background: rgba(255, 255, 255, 0.85); padding: 1px 5px; border-radius: 3px; border: 1px solid #f0c4a8; }
+.pvg-house { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4)); }
+.pvg-months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; height: 150px; align-items: end; margin: 8px 0 4px; }
+.pvg-month { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; text-align: center; font-size: 0.72rem; color: var(--color-text-muted); }
+.pvg-month i { display: block; background: #b7c0c8; border-radius: 3px 3px 0 0; }
+.pvg-month.is-peak i { background: #5f9e8f; }
+.pvg-coc { display: inline-block; font-size: 0.78rem; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-right: 2px; }
+.pvg-coc--good { background: #dcfce7; color: #166534; }
+.pvg-coc--warn { background: #fef3c7; color: #92400e; }
+.pvg-coc--bad { background: #fee2e2; color: #991b1b; }
+.bbx-table-wrap { overflow-x: auto; }
+.pvg-gaprow { padding: 2px 0 2px 8px; font-size: 0.78rem; }
+/* Approved-market section on index.html */
+.pvg-approved-map { height: 690px; border: var(--hairline); border-radius: var(--radius); isolation: isolate; margin-top: 10px; }
+.pvg-callout { border-left: 4px solid #c0473f; background: rgba(192, 71, 63, 0.06); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; font-size: 0.92rem; }

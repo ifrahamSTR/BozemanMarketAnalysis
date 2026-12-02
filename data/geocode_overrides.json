@@ -1,1 +1,1 @@
-{"_readme":"Manual pins, keyed by Zillow zpid: {\"12345678\": {\"lat\": 40.55, \"lng\": -81.90, \"note\": \"why\"}}. Overrides win over the geocoder.","overrides":{}}
+{"_readme":"Manual pins, keyed by Zillow zpid: {\"12345678\": {\"lat\": 40.55, \"lng\": -81.90, \"note\": \"why\"}}. Overrides win over the geocoder.","overrides":{"230829487":{"lat":45.413955,"lng":-110.6716,"note":"29 Cascade Ln: the Zillow slug says Pray, MT 59047; the US Census geocoder matches it only as 29 Cascade Ln, Livingston, MT 59047 (2026-12-03)"}}}

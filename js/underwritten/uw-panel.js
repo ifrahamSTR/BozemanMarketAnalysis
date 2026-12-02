@@ -86,7 +86,7 @@
         '<span class="uw-trow__side">' + UW.errorBadge(v) + (p.geo ? "" : '<span class="uw-tag uw-tag--nopin">no pin</span>') + zillow(p) + "</span></li>";
     };
     const uw = all.filter((p) => p.kind !== "new"), nl = all.filter((p) => p.kind === "new");
-    render(host, '<p class="uw-panel__intro">Acquisition targets: the houses being underwritten. Pick one to rank its nearest Airbnb comps.</p>' +
+    render(host, '<p class="uw-panel__intro">Acquisition targets: the houses being underwritten. Click one to view only that property and rank its nearest Airbnb comps; <b>Esc</b> or the Overview button brings the whole map back.</p>' +
       '<p class="uw-tgroup">Underwritten <span class="uw-count">' + uw.length + '</span></p><ul class="uw-tlist">' + uw.map(row).join("") + "</ul>" +
       '<p class="uw-tgroup">New listings <span class="uw-count">' + nl.length + '</span></p>' + (nl.length ? '<ul class="uw-tlist">' + nl.map(row).join("") + "</ul>" :
         '<p class="uw-empty">None yet. <button type="button" class="uw-linkbtn" data-act="add-listing">Add a Zillow listing</button></p>'));
@@ -100,11 +100,12 @@
     const chip = (key, text, val) => out.push('<span class="uw-fchip">' + E(text) + '<button type="button" data-act="unchip" data-k="' + key + '"' + (val != null ? ' data-v="' + E(val) + '"' : "") + ' aria-label="Remove filter: ' + E(text) + '">×</button></span>');
     if (f.minRev != null) chip("minRev", "Revenue ≥ " + F.k(f.minRev));
     if (f.maxRev != null) chip("maxRev", "Revenue ≤ " + F.k(f.maxRev));
-    if (f.beds.length) { const b = f.beds.slice().sort((a, c) => a - c), lab = (x) => (x === 1 ? "Studio–1" : x === 7 ? "7+" : String(x)); chip("beds", (b.length > 1 && b[b.length - 1] - b[0] === b.length - 1 ? lab(b[0]) + "–" + lab(b[b.length - 1]) : b.map(lab).join(", ")) + " BR"); }
+    if (f.beds.length) { const b = f.beds.slice().sort((a, c) => a - c), lab = (x) => (UW.BED_OPTS.find((o) => o[0] === x) || [0, String(x)])[1]; chip("beds", (b.length > 1 && b[b.length - 1] - b[0] === b.length - 1 ? lab(b[0]) + "–" + lab(b[b.length - 1]) : b.map(lab).join(", ")) + (b.length === 1 && b[0] === 0 ? "" : " BR")); }
+    if (f.baths && f.baths.length) { const b = f.baths.slice().sort((a, c) => a - c), lab = (x) => (UW.BATH_OPTS.find((o) => o[0] === x) || [0, String(x)])[1]; chip("baths", b.map(lab).join(", ") + " BA"); }
     if (f.minSleeps != null) chip("minSleeps", "Sleeps ≥ " + f.minSleeps);
     if (f.minBaths != null) chip("minBaths", "Baths ≥ " + f.minBaths);
     Object.entries(f.am).forEach(([k, v]) => { if (v) chip("am", (UW.AMEN_LABEL[k] || k) + ": " + (v === 1 ? "must have" : "exclude"), k); });
-    if (f.zone) chip("zone", f.zone);
+    if (f.zone) chip("zone", UW.poolName(f.zone));
     if (f.loc.length) chip("loc", f.loc.join(" or "));
     if (f.area.length) chip("area", f.area.map((a) => UW.areaById[a].name).join(", "));
     if (f.sizeTop.length) chip("sizeTop", f.sizeTop.map((x) => UW.TIER_LABEL[x]).join(", "));
@@ -148,12 +149,14 @@
     const n = '<label>' + (mode === "amenity" && !UW.ui.pure ? "Show the best" : "Nearest") + ' <input type="number" min="1" max="' + (mode === "amenity" ? UW.listings.length : 50) + '" step="1" value="' + UW.ui.n + '" data-k="n" data-focus="n" inputmode="numeric"></label>';
     let rules;
     if (UW.ui.pure) {
-      rules = '<div class="uw-rules uw-rules--pure"><p><strong>Pure nearest:</strong> straight-line distance only. No zone, bedroom, amenity, revenue or other filters; still only Cleaned_Data entire homes.</p>' +
+      rules = '<div class="uw-rules uw-rules--pure"><p><strong>Pure nearest:</strong> straight-line distance only. No area, setting, bedroom, amenity, revenue or other filters; still only Cleaned_Data entire homes.</p>' +
         '<div class="uw-sel__ctl">' + n + '<label>within <input type="number" min="0.1" step="0.5" value="' + (UW.ui.radius == null ? "" : UW.ui.radius) + '" placeholder="any" data-k="radius" data-focus="radius" inputmode="decimal"> mi</label></div>' +
         '<button type="button" class="uw-linkbtn" data-act="unpure" data-focus="unpure">Back to Match by location</button></div>';
     } else if (mode === "location") {
-      rules = '<div class="uw-rules"><div class="uw-rules__row"><label class="uw-check uw-check--inline"><input type="checkbox" data-rule="zone"' + (L.zone ? " checked" : "") + ' data-focus="rz"> Same area <span class="muted">(' +
-        E(p.place ? p.place.areaName : "no pin") + ")</span></label></div>" +
+      const water = (UWRules.WATER_LOC[p.waterfront] || []).join(" or ").toLowerCase();
+      rules = '<div class="uw-rules"><div class="uw-rules__row"><label class="uw-check uw-check--inline"><input type="checkbox" data-rule="zone"' + (L.zone ? " checked" : "") + ' data-focus="rz"> Same comp pool <span class="muted">(' +
+        E(p.place ? UW.poolName(p.place.zone) : "no pin") + ")</span></label>" +
+        '<label class="uw-check uw-check--inline"><input type="checkbox" data-rule="water"' + (L.water ? " checked" : "") + ' data-focus="rw"> Same market status <span class="muted">(' + E(water || "not set") + ")</span></label></div>" +
         '<p class="uw-rules__fixed">Bedrooms <strong>' + (prof.beds == null ? "any" : Math.max(0, prof.beds - 1) + "–" + (prof.beds + 1)) + "</strong> (target " + F.num(prof.beds) + " ±1) · ranked by distance; amenities don’t change the ranking.</p>" +
         '<div class="uw-sel__ctl">' + rev + n + '<label>within <input type="number" min="0.1" step="0.5" value="' + (UW.ui.radius == null ? "" : UW.ui.radius) + '" placeholder="any" data-k="radius" data-focus="radius" inputmode="decimal"> mi</label></div>' +
         '<button type="button" class="uw-linkbtn" data-act="pure" data-focus="pure">Show pure nearest</button></div>';
@@ -189,7 +192,7 @@
       const all = UW.properties(), idx = all.findIndex((x) => x.id === p.id);
       head = '<div class="uw-sel"><div class="uw-sel__top"><div class="uw-sel__id"><p class="uw-sel__kicker">Acquisition target' + (p.versions.length > 1 ? " · " + E(UW.scenarioName(v)) : "") + (p.kind !== "underwritten" ? " · new listing" : "") + "</p>" +
         '<h3 class="uw-sel__name">' + E(p.street) + "</h3>" + zillow(p, "uw-zl--big") + "</div>" +
-        '<button type="button" class="uw-btn uw-btn--icon" data-act="clear" aria-label="Clear the selection" data-focus="clear">×</button></div>' +
+        '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-act="clear" data-focus="clear" title="Leave this property and go back to the overview (Esc)">← Overview</button></div>' +
         '<p class="uw-sel__meta"><strong>' + F.money(v.inputs.price) + "</strong> · target " + F.num(t.beds) + " bd / " + F.num(t.baths) + " ba" + (t.sleeps ? " / sleeps " + t.sleeps : "") +
         (p.place ? " · " + E(p.place.areaName) + " · " + E(p.place.loc) : " · no map pin yet") + "</p>" +
         '<p class="uw-sel__kpi"><span>Revenue <b>' + ["low", "mid", "high"].map((c) => F.k(rev[c])).join(" · ") + "</b></span><span>Cash on cash <b>" +
@@ -215,7 +218,7 @@
     const picked = [...UW.ui.picked].filter((id) => UW.byId.has(id));
     const filtered = UW.ui.compsView === "filtered";
     const tools = '<div class="uw-picktools"><button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-act="pickall" data-focus="pa">Select all shown</button>' +
-      '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-act="pickclear"' + (picked.length ? "" : " disabled") + ' data-focus="pc">Clear</button>' +
+      '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-act="pickclear"' + (picked.length ? "" : " disabled") + ' data-focus="pc">Clear selection</button>' +
       '<span class="uw-picktools__n" id="uw-pick-n">' + picked.length + " selected</span>" +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--primary" data-act="copypicked"' + (picked.length ? "" : " disabled") + ' data-focus="cp">Copy selected</button>' +
       (p ? '<button type="button" class="uw-btn uw-btn--small" data-act="addpicked"' + (picked.length ? "" : " disabled") + ' data-focus="ap">Add selected to comp set</button>' : "") +
@@ -281,7 +284,6 @@
       const seg = [[0, "Any"], [1, "Must have"], [-1, "Exclude"]].map(([val, t]) => '<button type="button" data-act="am" data-k="' + k + '" data-v="' + val + '" aria-pressed="' + (v === val) + '" data-focus="am-' + k + val + '">' + t + "</button>").join("");
       return '<div class="uw-amrow"><span class="uw-amrow__l">' + UW.icon(k) + E(lab) + '</span><span class="uw-seg uw-seg--sm" role="group" aria-label="' + E(lab) + '">' + seg + "</span></div>";
     }).join("");
-    const bedOpts = [[1, "Studio–1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"], [7, "7+"]];
     render(host,
       '<p class="uw-fcount"><strong>' + UW.matchSet.size + "</strong> of " + UW.listings.length + " Airbnb comps pass" + (n ? " · " + n + " filter" + (n === 1 ? "" : "s") + " set" : "") + "</p>" +
       '<p class="uw-fnote">Extra filters for <strong>' + (UW.ui.mode === "amenity" ? "Match by amenities" : "Match by location") + "</strong>" + (p ? " (" + E(p.street) + ")" : "") +
@@ -291,11 +293,12 @@
       '<label>At least <span class="uw-money-in"><span>$</span><input type="number" min="0" step="5000" value="' + (f.minRev == null ? "" : f.minRev) + '" placeholder="any" data-k="minRev" data-focus="minRev" inputmode="numeric"></span></label>' +
       '<label>At most <span class="uw-money-in"><span>$</span><input type="number" min="0" step="5000" value="' + (f.maxRev == null ? "" : f.maxRev) + '" placeholder="any" data-k="maxRev" data-focus="maxRev" inputmode="numeric"></span></label></div>' +
       '<p class="uw-fnote">Also the highlight threshold for nearest comps.</p></fieldset>' +
-      '<fieldset class="uw-fs"><legend>Size</legend><p class="uw-flabel">Bedrooms</p><div class="uw-chips">' + bedOpts.map(([v, t]) => chip("beds", v, t, f.beds.includes(v))).join("") + "</div>" +
-      '<div class="uw-row2"><label>Sleeps at least <input type="number" min="1" step="1" value="' + (f.minSleeps == null ? "" : f.minSleeps) + '" placeholder="any" data-k="minSleeps" data-focus="minSleeps" inputmode="numeric"></label>' +
-      '<label>Baths at least <input type="number" min="1" step="0.5" value="' + (f.minBaths == null ? "" : f.minBaths) + '" placeholder="any" data-k="minBaths" data-focus="minBaths" inputmode="decimal"></label></div></fieldset>' +
+      '<fieldset class="uw-fs"><legend>Size</legend><p class="uw-flabel">Bedrooms</p><div class="uw-chips">' + UW.BED_OPTS.map(([v, t]) => chip("beds", v, t, f.beds.includes(v))).join("") + "</div>" +
+      '<p class="uw-flabel">Bathrooms</p><div class="uw-chips">' + UW.BATH_OPTS.map(([v, t]) => chip("baths", v, t, f.baths.includes(v))).join("") + "</div>" +
+      '<div class="uw-row2"><label>Sleeps at least <input type="number" min="1" step="1" value="' + (f.minSleeps == null ? "" : f.minSleeps) + '" placeholder="any" data-k="minSleeps" data-focus="minSleeps" inputmode="numeric"></label></div>' +
+      '<p class="uw-fnote">Pick several to combine them. The same bedroom and bath pickers sit above the map.</p></fieldset>' +
       '<fieldset class="uw-fs"><legend>Amenities</legend>' + am + "</fieldset>" +
-      '<fieldset class="uw-fs"><legend>Location</legend><p class="uw-flabel">Distance to the nearest town or resort centre</p><div class="uw-chips">' + C.locOrder.map((l) => chip("loc", l, l, f.loc.includes(l), '<span class="uw-dot" style="background:' + UW.LOC_COLORS[l] + '"></span>', C.locDef[l])).join("") + "</div>" +
+      '<fieldset class="uw-fs"><legend>Location</legend><p class="uw-flabel">Market status</p><div class="uw-chips">' + C.locOrder.map((l) => chip("loc", l, l, f.loc.includes(l), '<span class="uw-dot" style="background:' + UW.LOC_COLORS[l] + '"></span>', C.locDef[l])).join("") + "</div>" +
       '<p class="uw-flabel">Area</p><div class="uw-chips">' + UW.areas.map((a) => chip("area", a.id, a.name, f.area.includes(a.id), '<span class="uw-dot" style="background:' + a.color + '"></span>')).join("") + "</div></fieldset>" +
       '<fieldset class="uw-fs"><legend>Performance and data</legend><p class="uw-flabel">Against same-size homes</p><div class="uw-chips">' +
       [["top10", "Top 10%"], ["top25", "Top 11–25%"], ["rest", "Below the top 25%"]].map(([v, t]) => chip("sizeTop", v, t, f.sizeTop.includes(v), '<span class="uw-dot" style="background:' + UW.TIER_COLORS[v] + '"></span>')).join("") + "</div>" +
@@ -313,10 +316,11 @@
       '<fieldset class="uw-fs"><legend>Colour the Airbnb comps by</legend>' +
       radio("revenue", "Revenue potential", "Five bands, lightest under $40k") +
       radio("tier", "Against same-size homes", "Top 10% / top 11–25% / the rest, for its bedroom size") +
-      radio("area", "Area", "Bozeman, Belgrade, Big Sky, Livingston, Paradise Valley, Gardiner") +
-      radio("loc", "Distance to town", "In town (under 3 km), 3–15 km out, 15 km+ out") + "</fieldset>" +
-      '<fieldset class="uw-fs"><legend>Show</legend>' + tog("uw", "Acquisition targets: underwritten") + tog("newl", "Acquisition targets: new listings") + tog("areas", "Area outlines") + tog("labels", "Area names") +
-      tog("village", "3 km rings round each town and resort centre (the in-town band)") + tog("ghosts", "Filtered-out comps, as faint grey dots") + "</fieldset>" +
+      radio("area", "Subregion", "Six corridor subregions and three reference areas: " + UW.areas.map((a) => a.name).join(", ")) +
+      radio("loc", "Market status", "Approved core, comparable, outside the approved market") + "</fieldset>" +
+      '<fieldset class="uw-fs"><legend>Show</legend>' + tog("uw", "Acquisition targets: underwritten") + tog("newl", "Acquisition targets: new listings") + tog("village", "Yellowstone North Entrance and Chico Hot Springs") + tog("peaks", "Approved-market subregions and the Yellowstone River") + tog("places", "Towns, passes and Emigrant Peak") +
+      tog("areas", "Area outlines") + tog("labels", "Area names") + tog("ghosts", "Filtered-out comps, as faint grey dots") + tog("ranks", "Rank numbers on the matches") + tog("ring", "Search ring round the target") + "</fieldset>" +
+      '<p class="uw-fnote">Quicker: the map’s <strong>View</strong> box (top right) also hides the bottom 25% of homes for their size, or shows only the top 25%, and has a one-click <strong>Clean map</strong>.</p>' +
       '<p class="uw-fnote">' + UW.listings.length + " Airbnb entire homes from " + E(UW.data.comps.source.split(",")[0]) + " (Cleaned_Data), snapshot " + E(UW.data.comps.snapshot) +
       ". Airbnb pins are approximate, and whole complexes can share one pin.</p>");
   }
@@ -332,7 +336,7 @@
     const p = UW.ui.selected ? UW.property(UW.ui.selected) : null;
     const v = p && UW.activeVersion(p);
     if (act === "select") { UW.select(b.dataset.pid, { from: "panel" }); P.showTab("comps"); }
-    else if (act === "clear") UW.select(null);
+    else if (act === "clear") UW.overview();
     else if (act === "tab-targets") P.showTab("targets");
     else if (act === "tab-filters") P.showTab("filters");
     else if (act === "mode") UW.setMode(b.dataset.v);
@@ -354,11 +358,11 @@
     else if (act === "add" && p) UW.actions.addComps(p.id, v.label, listingsOf([b.dataset.id]));
     else if (act === "remove" && p) UW.actions.removeComp(p.id, v.label, b.dataset.id);
     else if (act === "copyrow") UW.copyListings(listingsOf([b.dataset.id]), p, "");
-    else if (act === "pickall") { P.shownListings().forEach((l) => UW.ui.picked.add(l.id)); renderComps(); }
-    else if (act === "pickclear") { UW.ui.picked.clear(); renderComps(); }
+    else if (act === "pickall") UW.pickMany(P.shownListings().map((l) => l.id));
+    else if (act === "pickclear") UW.clearPicked();
     else if (act === "copypicked") UW.copyListings(listingsOf([...UW.ui.picked]), p, "selected");
     else if (act === "copyall") UW.copyListings(P.shownListings().slice(0, CAP), p, "(all shown" + (UW.matchSet.size > CAP ? ", capped at " + CAP : "") + ")");
-    else if (act === "addpicked" && p) { if (UW.actions.addComps(p.id, v.label, listingsOf([...UW.ui.picked]))) { UW.ui.picked.clear(); renderComps(); } }
+    else if (act === "addpicked" && p) { if (UW.actions.addComps(p.id, v.label, listingsOf([...UW.ui.picked]))) UW.clearPicked(); }
     else if (act === "note-edit") { editingNote = b.dataset.id; renderComps(); setTimeout(() => { const n = root.querySelector('[data-note="' + b.dataset.id + '"]'); if (n) { n.focus(); n.select(); } }, 30); }
     else if (act === "note-done") { editingNote = null; renderComps(); }
     else if (act === "note-reset") { UW.setSessionNote(UW.byId.get(b.dataset.id), p, null); editingNote = null; renderComps(); }
@@ -369,7 +373,7 @@
       else UW.setFilters({ [k]: d[k] });
     }
     else if (act === "chip") {
-      const g = b.dataset.g, val = g === "beds" ? +b.dataset.v : b.dataset.v;
+      const g = b.dataset.g, val = g === "beds" || g === "baths" ? +b.dataset.v : b.dataset.v;
       const arr = f[g].includes(val) ? f[g].filter((x) => x !== val) : f[g].concat([val]);
       UW.setFilters({ [g]: arr });
     } else if (act === "am") {
@@ -387,11 +391,15 @@
   function onChange(e) {
     const t = e.target;
     if (t.dataset.pick) {
-      if (t.checked) UW.ui.picked.add(t.dataset.pick); else UW.ui.picked.delete(t.dataset.pick);
-      renderComps();
+      UW.togglePick(t.dataset.pick, t.checked);
       return;
     }
-    if (t.dataset.layer) { UW.ui.layers[t.dataset.layer] = t.checked; UW.mapApi.layers(); return; }
+    if (t.dataset.layer) {
+      // The declutter toggles are shared with the map's View control (and remembered); the target layers aren't.
+      if (["ghosts", "areas", "labels", "village", "peaks", "places", "ranks", "ring"].includes(t.dataset.layer)) UW.mapApi.setView({ [t.dataset.layer]: t.checked });
+      else { UW.ui.layers[t.dataset.layer] = t.checked; UW.mapApi.layers(); }
+      return;
+    }
     if (t.dataset.rule) { UW.ui.locRules[t.dataset.rule] = t.checked; UW.emit("near"); return; }
     const k = t.dataset.k;
     if (!k) return;
@@ -407,6 +415,7 @@
   UW.on("filters", () => { renderFilters(); renderComps(); });
   UW.on("select", () => { const p = UW.ui.selected && UW.property(UW.ui.selected); if (p && p.geo) UW.ui.compsView = "nearest"; editingNote = null; renderComps(); renderTargets(); });
   UW.on("near", () => renderComps());
+  UW.on("picked", () => renderComps());
   UW.on("profile", () => renderComps());
   UW.on("comps", () => { renderComps(); renderTargets(); });
   UW.on("property", () => { renderComps(); renderTargets(); });

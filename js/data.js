@@ -366,18 +366,20 @@ const STR_REGULATIONS = {
         "Primary residence required? No, in Livingston or the county.",
       ],
       operatingLimits: [
-        "Livingston allows STRs in every zoning district except Light Industrial, Capital Facilities and PUDs, with no cap. Park County has no STR cap, ban or owner-occupancy rule.",
-        "Taxes: 8% state lodging tax; plus 4% Gardiner Resort Tax inside the Gardiner district (12% there). Livingston is too large to levy a resort tax.",
+        "Livingston allows STRs in every zoning district except Light Industrial, Capital Facilities and PUDs, with no cap. Park County has no STR cap, ban or owner-occupancy rule, but two citizen-initiated zoning districts limit uses parcel by parcel (next note).",
+        "Taxes: 8% state lodging tax; plus 4% Gardiner Resort Tax inside the Gardiner district (12% there; the district FAQ says 4%, the state Department of Revenue list still shows 3%, and the district boundary is unconfirmed). Livingston is too large to levy a resort tax.",
       ],
       investorNotes: [
         "<em>Myers v. Kleinhans</em> (2024): operating an Airbnb is a \"commercial business\" that breaches covenants against commercial use. Check the covenants of Paradise Valley's older river-corridor subdivisions along US-89.",
         "Gardiner has active political pressure over STR-driven housing loss (a 2025 neighborhood plan of unconfirmed STR content), so today's loose rules there may not last.",
         "Livingston's system is only months old: confirm the permit fee and enforcement with the city's Building & Planning office.",
+        "<strong>Zoning, checked 2026-12-03 (Park County's 2025 zoning layer):</strong> the Paradise Valley Zoning District (two small areas near Mill Creek Rd / East River Rd; regulations amended October 21, 2025) permits single-family dwellings, guest houses and home occupations, allows a bed and breakfast only as a conditional use, and prohibits unlisted uses; O'Rea Creek (north of I-90 near Hoppers) bars commercial use beyond home occupations. Whole-home nightly rental is arguably not permitted in either (our reading of the text, not a county ruling). The US-89 S / East River Rd district covers signs only. Of the four underwritten targets, three sit in the US-89 district and one in no district.",
       ],
       sources: [
         { label: "Livingston Chapter 30 zoning (2025)", url: "https://www.livingstonmontana.org/sites/default/files/fileattachments/building_amp_planning/page/2245/ch30_zoning_adopted_final_to_municode.pdf" },
         { label: "Park County zoning", url: "https://www.parkcountymt.gov/Government-Departments/Planning/Zoning-Applicaitons/" },
         { label: "Gardiner Resort Tax FAQ", url: "https://www.gardinerresorttax.com/faqs" },
+        { label: "Paradise Valley Zoning District regulations (2025)", url: "https://www.parkcountymt.gov/uploads/files/pages/26/PVZD-Regulations-Signed-Copy-10.21.25-.pdf" },
         { label: "Myers v. Kleinhans (2024)", url: "https://law.justia.com/cases/montana/supreme-court/2024/da-24-0069.html" },
       ],
     },

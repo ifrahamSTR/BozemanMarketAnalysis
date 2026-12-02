@@ -1,5 +1,5 @@
 /**
- * Bootstraps underwritten.html (Bozeman): loads the data, restores filters / selection
+ * Bootstraps underwritten.html (Paradise Valley–Gardiner, MT): loads the data, restores filters / selection
  * from the URL hash, starts the map, panel, cards, add-listing dialog and
  * data checks, and wires the re-render events between them.
  */
@@ -10,19 +10,19 @@
     const props = UW.properties(), uw = props.filter((p) => p.kind !== "new"), nl = props.filter((p) => p.kind === "new");
     const meets = uw.filter((p) => UW.cocStatus(UW.activeVersion(p).outputs.cases.low.coc) === "good").length;
     const screen = uw.filter((p) => { const v = UW.activeVersion(p); return v.inputs.price && v.inputs.revenue.mid / v.inputs.price >= UW.SCREEN; }).length;
-    const C = UW.data.comps, nMin = UW.listings.filter((l) => l.revenue >= UW.MIN_REV).length;
+    const C = UW.data.comps;
     const tile = (v, l) => '<div class="uw-hstat"><strong>' + v + "</strong><span>" + l + "</span></div>";
     document.getElementById("uw-hero-stats").innerHTML = (uw.length ?
       tile(uw.length, "acquisition targets underwritten") + tile(meets + " of " + uw.length, "meet the 4% low-case cash-on-cash target") +
       tile(screen + " of " + uw.length, "pass the 20% revenue-to-price screen (mid case)") :
       tile(UW.listings.length, "Airbnb comps: every entire home in the workbook’s Cleaned_Data") +
       tile(nl.length, nl.length === 1 ? "acquisition target added so far (new listing)" : "acquisition targets added so far (new listings)")) +
-      tile(nMin, "Airbnb comps earning " + F.k(UW.MIN_REV) + "+, the default floor (the market median is " + F.k(C.marketMedian) + ")");
+      tile(F.k(C.marketMedian), "median revenue potential; top 25% from " + F.k(C.marketP75) + ", top 10% from " + F.k(C.marketP90));
     const files = UW.data.uw.generatedFrom.files.map((f) => (f.match(/- (\d+)/) || [])[1]).filter((x, i, a) => x && a.indexOf(x) === i);
     document.getElementById("uw-footer").innerHTML = (files.length ? "Underwriting from the “UW’ing” Google Sheets (files " + files.join(", ") + "). " :
       "No underwriting sheets yet. ") +
       "Comps from " + UW.esc(C.source.split(",")[0]) + ", snapshot " + UW.esc(C.snapshot) + ", entire homes only. Revenue figures are gross Revenue Potential; the revenue cases are the analyst’s own. " +
-      'Map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.';
+      'Livingston city limits: US Census TIGER. Yellowstone River, towns and landmarks: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Basemaps: CARTO, Esri, OpenStreetMap.';
   }
 
   function initNav() {
@@ -47,25 +47,28 @@
     UW.refilter();
     document.getElementById("uw-boot").remove();
 
+    UW.mapApi.loadView();  // the reader's saved View settings (declutter toggles)
     UW.mapApi.init();
     UW.panelApi.init();
     UW.cardsApi.init();
     UW.addApi.init();
     UW.checksApi.init();
+    UW.listApi.init();
+    UWZillow.init(UW);
     renderHero();
     initNav();
 
     let t = null;
     const refresh = () => { clearTimeout(t); t = setTimeout(() => UW.mapApi.refresh(), 40); };
-    ["filters", "near", "comps", "places", "listings", "profile"].forEach((ev) => UW.on(ev, refresh));
+    ["filters", "near", "comps", "places", "listings", "profile", "picked"].forEach((ev) => UW.on(ev, refresh));
     UW.on("property", refresh);
     UW.on("mode", () => { if (UW.ui.selected) setTimeout(() => UW.mapApi.focus(UW.ui.selected), 60); });
     UW.on("property", () => renderHero());
     UW.on("listings", () => renderHero());
     UW.on("select", (e) => {
       UW.mapApi.refresh();
-      if (e.pid) UW.mapApi.focus(e.pid);  // from the map or a card: zoom to it and its nearest comps
-      UW.panelApi.showTab("comps");
+      if (e.pid) { UW.mapApi.focus(e.pid); UW.panelApi.showTab("comps"); }  // property mode: zoom to it and its nearest comps
+      else { UW.mapApi.overview(); UW.panelApi.showTab("targets"); }       // overview: the whole map again
     });
     window.addEventListener("hashchange", () => {
       if (!location.hash.includes("=")) return;  // a plain section anchor (nav link), not a shared view
