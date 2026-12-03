@@ -72,6 +72,7 @@
     setBase(UW.ui.basemap);
 
     const G = UW.data.geo;
+    map.on("popupopen", fitPopup);
     areaLayer = L.layerGroup();
     labelLayer = L.layerGroup();
     UW.areas.forEach((a) => {
@@ -219,6 +220,14 @@
       m.closeTooltip();
       setTimeout(() => { if (m._map) m.openTooltip(); }, 0);  // refreshed hint ("Selected")
     } else showPopup(m);
+  }
+  // A details card never outgrows the map: its content scrolls inside a height tied to the map's, and the top-left controls step aside while it is open.
+  function fitPopup(ev) {
+    const c = ev.popup.getElement && ev.popup.getElement(), box = c && c.querySelector(".leaflet-popup-content");
+    if (!box) return;
+    box.style.maxHeight = Math.max(200, map.getSize().y - 120) + "px";
+    box.style.overflowY = "auto";
+    ev.popup.update();
   }
   function showPopup(m) {
     L.popup({ maxWidth: 340, minWidth: 260, autoPanPaddingTopLeft: [24, 24], autoPanPaddingBottomRight: [24, 24], autoPanPaddingBottomLeft: [24, 70], className: "uw-popup", offset: [0, -2] })

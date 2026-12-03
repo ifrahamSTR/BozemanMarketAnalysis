@@ -469,7 +469,7 @@ button.uw-badge--err:hover { background: #8f1d17; }
 .uw-tpop__acts { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 8px; }
 .uw-tpop__acts .uw-btn { white-space: normal; }
 .uw-tpop__acts .uw-btn--primary { grid-column: 1 / -1; }
-.uw-popup--target .leaflet-popup-content { max-height: 70vh; overflow-y: auto; }
+.uw-popup--target .leaflet-popup-content { overflow-y: auto; }
 .uw-nopin-bar { position: absolute; top: 10px; left: 56px; right: 10px; z-index: 900; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; background: var(--uw-warn-bg);
   border: 1px solid color-mix(in srgb, var(--uw-warn) 40%, white); color: var(--uw-warn); border-radius: 8px; padding: 6px 10px; font-size: 0.84rem; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); }
 .uw-nopin-bar[hidden] { display: none; }
@@ -539,7 +539,7 @@ button.uw-badge--err:hover { background: #8f1d17; }
   .uw-tpop__acts { grid-template-columns: 1fr; }
 }
 /* Popups win over the map's overlays: the no-pin prompt and the legend step aside while one is open. */
-.uw-leaflet:has(.leaflet-popup) .uw-nopin-bar, .uw-leaflet:has(.leaflet-popup) .uw-legend { display: none; }
+.uw-leaflet:has(.leaflet-popup) .uw-nopin-bar, .uw-leaflet:has(.leaflet-popup) .uw-legend, .uw-leaflet:has(.leaflet-popup) .uw-pickctl { display: none; }
 .uw-tpop__zl, .leaflet-container a.uw-tpop__zl { color: #fff; }
 .uw-tpop__zl:hover { color: #fff; }
 .uw-popup--target .leaflet-popup-content { width: auto !important; max-width: min(360px, calc(100vw - 90px)); }
