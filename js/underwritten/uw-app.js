@@ -503,7 +503,9 @@
     const id = UW.ui.copyTo || (props[0] && props[0].id);
     return id ? UW.property(id) || null : null;
   };
-  UW.copyToOptions = () => { const cur = UW.copyTarget(); return UW.data.uw.properties.map((q) => '<option value="' + UW.esc(q.id) + '"' + (cur && cur.id === q.id ? " selected" : "") + ">" + UW.esc(q.street) + "</option>").join(""); };
+  // Every sheet you can copy to: the underwritten ones and the new listings you added.
+  UW.copySheets = () => UW.data.uw.properties.map((q) => ({ id: q.id, street: q.street })).concat(newListings().map((q) => ({ id: q.id, street: q.street })));
+  UW.copyToOptions = () => { const cur = UW.copyTarget(); return UW.copySheets().map((q) => '<option value="' + UW.esc(q.id) + '"' + (cur && cur.id === q.id ? " selected" : "") + ">" + UW.esc(q.street) + "</option>").join(""); };
   UW.setCopyTo = (id) => { UW.ui.copyTo = id || null; document.dispatchEvent(new CustomEvent("uw-copyto")); };
   UW.copyListings = function (ls, p, what) {
     if (p === undefined) p = UW.copyTarget();
