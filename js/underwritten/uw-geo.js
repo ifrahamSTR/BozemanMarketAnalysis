@@ -1,17 +1,16 @@
 /**
  * Location rules for underwritten.html (Paradise Valley–Gardiner, MT on the Bozeman site), the same
  * as the Python pipeline (../notebooks/pvg_market.py, uw_market.py and scripts/build_underwritten.py):
- *  - area: the approved-market subregion polygon holding the point (data/geo.json subregions,
- *    even-odd on [lat, lng] rings); outside the corridor, the nearest reference listing's Ward area
- *    (Bozeman, Belgrade & Manhattan, Big Sky & Gallatin Canyon);
- *  - zone (what Match by location keeps to): the area's comp pool. The three approved core
+ *  - area: the pocket polygon holding the point (data/geo.json subregions, which cover the whole study area since the 2026-12-03 expansion;
+ *    even-odd on [lat, lng] rings); a point beyond them takes the nearest listing's pocket;
+ *  - zone (what Match by location keeps to): the area's comp pool. The three core
  *    subregions share one pool; every other area is its own;
- *  - setting ("waterfront" key in the shared code): market status, Core / Comparable / Outside,
+ *  - setting ("waterfront" key in the shared code): Buy Box status (Core market / Expansion pocket / Outside the buy box; keys Core / Comparable / Outside),
  *    from the area; a status chosen on the card wins;
  *  - km to Yellowstone's North Entrance (haversine; kept in the field the shared code calls beachKm);
  *  - km to the Yellowstone River: the nearest vertex of the densified OpenStreetMap line on the
  *    market_common km grid (cos 45.5; kept in the field called snowKm);
- *  - zoning: the Park County zoning district(s) holding the point (data/geo.json zoning);
+ *  - zoning: the Park County and Gallatin County zoning district(s) holding the point (data/geo.json zoning);
  *  - Zillow address from the URL slug.
  * Runs in the browser (window.UWGeo) and in Node; tests/test_underwritten.mjs checks it
  * against the build on every point of tests/fixtures/place_check.json.
@@ -23,10 +22,10 @@
   const COS = Math.cos((45.5 * Math.PI) / 180);
   const xy = (lat, lng) => [lat * 111, lng * 111 * COS];  // market_common.coords_km / uw_market._xy
   const CITIES = ["Livingston", "Emigrant", "Pray", "Gardiner", "Bozeman", "Big Sky", "Belgrade", "Gallatin Gateway", "Manhattan", "Corwin Springs", "Jardine"];
-  const CORE = "Approved core", COMP = "Comparable", OUT = "Outside the approved market";
+  const CORE = "Core market", COMP = "Expansion pocket", OUT = "Outside the buy box";
   const WATERFRONT_LOC = { Core: CORE, Comparable: COMP, Outside: OUT };
   const LOC_KEY = { [CORE]: "Core", [COMP]: "Comparable", [OUT]: "Outside" };
-  const LOC_OF = { core: CORE, comparable: COMP, excluded: OUT, outside: OUT };
+  const LOC_OF = { core: CORE, expansion: COMP, comparable: COMP, excluded: OUT, outside: OUT };
 
   let anchor = null, river = [], subs = [], zon = [], pools = {}, status = {}, refPts = null;
   function init(geo, listings) {
@@ -35,8 +34,7 @@
     subs = geo.subregions.map((s) => ({ key: s.key, rings: s.rings }));
     zon = (geo.zoning || []).map((z) => ({ name: z.name, strict: z.strict, rings: z.rings }));
     pools = geo.pools; status = geo.status;
-    const keys = new Set(subs.map((s) => s.key));
-    refPts = listings.filter((l) => !keys.has(l.area)).map((l) => ({ xy: xy(l.lat, l.lng), area: l.area }));
+    refPts = listings.map((l) => ({ xy: xy(l.lat, l.lng), area: l.area }));
   }
 
   function haversineKm(lat1, lng1, lat2, lng2) {

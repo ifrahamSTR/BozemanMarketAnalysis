@@ -103,8 +103,8 @@
   }
   /**
    * Workbook data only:
-   *   "[Location match] 0.8 mi from 123 Example Rd · 4BR/3BA · sleeps 12 · hot tub + game room · Approved core · Pine Creek & Pray"
-   *   "[Amenity match] 6.1 mi from … · 4BR/3BA · sleeps 12 · hot tub · 2 of 2 preferred · Approved core · Emigrant, Chico & Upper Valley"
+   *   "[Location match] 0.8 mi from 123 Example Rd · 4BR/3BA · sleeps 12 · hot tub + game room · Core market · Pine Creek & Pray"
+   *   "[Amenity match] 6.1 mi from … · 4BR/3BA · sleeps 12 · hot tub · 2 of 2 preferred · Core market · Emigrant, Chico & Upper Valley"
    * No target: no tag and no distance (there is nothing it was matched against).
    */
   function autoNote(l, areaName, target, mode, info) {
@@ -242,9 +242,9 @@
   const flagOf = (l, f) => ((l.flagSet || new Set(l.flags || [])).has(f) ? 1 : 0);
   const bedOk = (lb, tb, pm1) => tb == null || (pm1 ? Math.abs(lb - tb) <= 1 : lb === tb);
   // A target's setting (kept under the shared "waterfront" key) -> the comps' settings it matches.
-  const WATER_LOC = { Core: ["Approved core"], Comparable: ["Comparable"], Outside: ["Outside the approved market"] };
+  const WATER_LOC = { Core: ["Core market"], Comparable: ["Expansion pocket"], Outside: ["Outside the buy box"] };
   /**
-   * Match by location: candidates in the target's zone (here, its comp pool: the three approved core subregions are one pool, every other area its own) and with its market status (both toggles), bedrooms within +/-1 of
+   * Match by location: candidates in the target's zone (here, its comp pool: the three core subregions are one pool, every expansion pocket and outside area its own) and with its market status (both toggles), bedrooms within +/-1 of
    * the target's, ranked by straight-line distance. Amenities play no part.
    * t: {lat, lng, zone, waterType, beds}; rules: {zone, water, radius}.
    */

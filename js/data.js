@@ -311,11 +311,11 @@ const STR_REGULATIONS = {
       ],
       operatingLimits: [
         "Bozeman: Type 3 capped at the roughly 100 grandfathered units and shrinking; Types 1 and 2 have no numeric cap but are limited to certain zones (R-2 to R-5, R-O, REMU and some commercial and mixed-use districts).",
-        "Gallatin County zoning names STRs in only two of its 22 districts (Big Sky and Hebgen Lake); in a zoned district that doesn't name them, they aren't permitted.",
+        "Gallatin County zoning: unzoned land has no use limits, but in a zoning district an STR the regulation doesn't list is not permitted. The county's STR FAQ table lists six districts that name STRs or vacation rentals: Big Sky, Hebgen Lake, Bozeman Pass (conditional use), Bridger Canyon (Bridger Bowl base area only), South Gallatin and North Gallatin. The Bozeman-area ring around the city, Hyalite, South and Middle Cottonwood, Sypes Canyon, Reese Creek, Bear Canyon and Trail Creek don't; Four Corners had an STR amendment in hearings in 2025 (outcome unverified). A court challenge to the \"not listed\" reading (Morrison v. Gallatin County) is pending. (Corrected 2026-12-03: an earlier version said only two districts.)",
         "Taxes: 8% Montana lodging facility sales and use tax; no local resort tax in Bozeman, Belgrade, Manhattan or this part of the county.",
       ],
       investorNotes: [
-        "Underwrite either an owner-occupied Type 1/2 STR inside Bozeman, or a whole-home STR in Belgrade, Manhattan or the unincorporated county, always with a parcel-level covenant check.",
+        "Underwrite either an owner-occupied Type 1/2 STR inside Bozeman, or a whole-home STR in Belgrade, Manhattan or the unincorporated county (unzoned land, or a district that lists the use), always with a parcel-level covenant check.",
         "Montana's 2025–2026 property-tax reform taxes STR and non-owner-occupied homes at a flat 1.90% of assessed value, against about 0.76–1.10% for owner-occupied and qualifying long-term rentals.",
         "<em>Myers v. Kleinhans</em> (2024, a Gallatin-area subdivision) and <em>Brandt v. R&amp;R Mountain Escapes</em> (2025 MT 155): covenants against \"commercial use\" bar STRs even without STR language and even where zoning allows them. A 2025 bill (SB 336) to override this died in the House.",
       ],
@@ -349,7 +349,7 @@ const STR_REGULATIONS = {
       ],
       sources: [
         { label: "Big Sky Resort Tax FAQ", url: "https://resorttax.org/frequently-asked-questions/" },
-        { label: "Gallatin County STR FAQs", url: "https://www.gallatinmt.gov/planning-community-development/pages/short-term-rental-faqs" },
+        { label: "Gallatin County STR FAQs (archived 2025-02-26; the county site moved in 2026)", url: "https://web.archive.org/web/20250226023220/https://www.gallatinmt.gov/planning-community-development/pages/short-term-rental-faqs" },
         { label: "Madison County planning regulations", url: "https://madisoncountymt.gov/314/Planning-Office-Regulations" },
         { label: "Explore Big Sky: a tale of two counties", url: "https://www.explorebigsky.com/the-big-sky-way-a-tale-of-two-counties/51965" },
       ],

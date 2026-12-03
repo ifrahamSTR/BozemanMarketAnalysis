@@ -101,7 +101,7 @@
     // Passes, Emigrant Peak and the towns along US-89 / I-90.
     placeLayer = L.layerGroup();
     const ICON = { campus: "M2 6.5 8 3.5l6 3-6 3zM4.5 7.8v3.2c1 .9 2.2 1.3 3.5 1.3s2.5-.4 3.5-1.3V7.8", poi: "M8 2.5a3 3 0 0 1 3 3H5a3 3 0 0 1 3-3zM4 7h8M8 7v6M5.5 13h5",
-      pass: "M2 13 6.5 5l2.5 4 1.8-2.5L14 13z", peak: "M2 13 8 3l6 10z", draw: "M3 9c1.5-1 3.5-1 5 0s3.5 1 5 0M3 12c1.5-1 3.5-1 5 0s3.5 1 5 0M6 6.5c0-1.5 2-1.5 2-3", airport: "M8 1.8c.6 0 1 .5 1 1.1v3.4l4.6 2.6v1.4L9 9v3l1.5 1.1v1.1L8 13.6l-2.5.6v-1.1L7 12V9l-4.6 1.3V8.9L7 6.3V2.9c0-.6.4-1.1 1-1.1z", park: "M8 2 4 8h2.5L4 11.5h8L9.5 8H12zM8 11.5v3" };
+      pass: "M2 13 6.5 5l2.5 4 1.8-2.5L14 13z", ski: "M2 12 7 4l2.5 4 1.5-2L14 12M3 14.5l10-2.5", peak: "M2 13 8 3l6 10z", draw: "M3 9c1.5-1 3.5-1 5 0s3.5 1 5 0M3 12c1.5-1 3.5-1 5 0s3.5 1 5 0M6 6.5c0-1.5 2-1.5 2-3", airport: "M8 1.8c.6 0 1 .5 1 1.1v3.4l4.6 2.6v1.4L9 9v3l1.5 1.1v1.1L8 13.6l-2.5.6v-1.1L7 12V9l-4.6 1.3V8.9L7 6.3V2.9c0-.6.4-1.1 1-1.1z", park: "M8 2 4 8h2.5L4 11.5h8L9.5 8H12zM8 11.5v3" };
     G.landmarks.forEach((m) => {
       L.marker([m.lat, m.lng], { interactive: false, keyboard: false, zIndexOffset: -450,
         icon: L.divIcon({ className: "uw-mk uw-mk--lm", iconSize: [0, 0], html: '<span class="uw-mk__badge uw-mk__badge--lm"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="' + ICON[m.kind] + '" stroke="#fff" stroke-width="1.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg></span><span class="uw-mk__lab">' + E(m.short || m.name) + "</span>" }) }).addTo(placeLayer);
@@ -125,9 +125,9 @@
     ringLayer = L.layerGroup().addTo(map);
     flashLayer = L.layerGroup().addTo(map);
 
-    // Start on the approved market (core + comparable subregions) and the North Entrance; the
+    // Start on the Buy Box (core + expansion pockets) and the North Entrance; the
     // Bozeman / Big Sky reference homes are a pan away.
-    const pts = UW.listings.filter((l) => l.loc !== "Outside the approved market" || l.area === "livingston").map((l) => [l.lat, l.lng]).concat([[G.anchor.lat, G.anchor.lng]]);
+    const pts = UW.listings.filter((l) => l.loc !== "Outside the buy box" || l.area === "livingston").map((l) => [l.lat, l.lng]).concat([[G.anchor.lat, G.anchor.lng]]);
     // With whole zoom steps a fit lands a level too far out; zoom 10 on a desktop-sized map shows
     // Last Chance (south) to Henrys Lake and West Yellowstone. Smaller maps use the fit.
     overviewFit = L.latLngBounds(pts).pad(0.02);
@@ -237,7 +237,7 @@
     const modeRow = sel ?
       '<div class="uw-pickctl__row uw-pickctl__mode is-prop"><span class="uw-pickctl__prop">Viewing only <b>' + E(sel.street) + '</b></span>' +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--primary" data-pk="overview" title="Leave this property and show the whole map again (Esc)">← Overview</button><span class="uw-pickctl__hint">or press Esc</span></div>' :
-      '<div class="uw-pickctl__row uw-pickctl__mode"><button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-pk="overview" title="Frame the approved market again">' + home + 'Overview</button>' +
+      '<div class="uw-pickctl__row uw-pickctl__mode"><button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-pk="overview" title="Frame the Buy Box again">' + home + 'Overview</button>' +
       (UW.properties().length ? '<span class="uw-pickctl__hint">Click a target to view only it</span>' : "") + "</div>";
     const pick = UW.ui.picked.size;
     host.innerHTML = modeRow +

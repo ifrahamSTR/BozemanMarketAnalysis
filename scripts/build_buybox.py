@@ -1,12 +1,16 @@
-"""Build js/buybox_data.js (window.BB) for buybox.html: Paradise Valley–Gardiner, Buy Box 1 (3BR+ whole house).
+"""Build js/buybox_data.js (window.BB) for buybox.html: Paradise Valley–Gardiner Buy Box 1 (3BR+ whole house).
 Second pass (2026-12-03): blind photo ratings, deduplicated homes, seasonal listings in the default evidence set,
 no revenue hotspots (they fail a permutation test), comp-set and price checks against the user's four sheets.
+Expansion pass (2026-12-03): the box covers the core market plus three expansion pockets (Hoppers & Bozeman Pass,
+Livingston outskirts, Gallatin Gateway & south foothills), each its own comp pool; every other pocket of the workbook
+is scored on the same five tests (research/pvg/expand.py) and shown for comparison.
 Run with the str env:  python scripts/build_buybox.py
 
 Inputs
   ../notebooks/pvg_market.py              subregions, seasonal supplement, distances, zoning
-  ../research/pvg/bb_set.json             the 54 3BR+ homes in the core + comparable subregions (before deduplication)
-  ../research/pvg/look_blind.json         architecture / finish / build level / view / deck / setting, judged from the photos without revenue
+  ../research/pvg/bb_set.json, ex_set.json   the 3BR+ homes photographed: 54 in the first corridor, 96 added in the expansion pass
+  ../research/pvg/look_blind*.json        architecture / finish / build level / view / deck / setting, judged from the photos without revenue
+  ../research/pvg/expand.json             the expansion tests per pocket (product, same-product revenue, demand, rules, price)
   ../research/pvg/site.json               parcel, bench height, bank, actual trailing revenue (enrich_site.py)
   ../research/pvg/reassess.json           tests: pool homogeneity, seasonal check, model, hotspot robustness (reassess.py)
   ../research/pvg/reviews_summary.json, reviews/<id>.json   review themes and months
@@ -41,7 +45,11 @@ size_med = df.groupby("size")["Revenue Potential"].median()
 se["size"] = se["Bedrooms"].apply(mc.size_bucket)
 se["idx"] = se["Revenue Potential"] / se["size"].map(size_med)
 SET = json.loads((RS / "bb_set.json").read_text())
-BL = json.loads((RS / "look_blind.json").read_text())
+EXSET = json.loads((RS / "ex_set.json").read_text())
+BL = {}
+for _f in ("look_blind.json", "look_blind_ex1.json", "look_blind_ex2.json"):
+    BL.update(json.loads((RS / _f).read_text()))
+EXP = json.loads((RS / "expand.json").read_text())
 SITE = {o["id"]: o for o in json.loads((RS / "site.json").read_text())}
 RA = json.loads((RS / "reassess.json").read_text())
 REV = json.loads((RS / "reviews_summary.json").read_text())
@@ -49,17 +57,22 @@ FIN = json.loads((RS / "fin.json").read_text())
 REG = json.loads((RS / "regulatory_checks.json").read_text())
 UWJ = json.loads((ROOT / "data" / "underwritten.json").read_text())
 GEO = json.loads((ROOT / "data" / "geo.json").read_text())
-DUP = RA["dup"]
+DUP = EXP["dup"]
+BT = pd.read_excel(mc.XLSX, sheet_name="Base_Table", engine="openpyxl", usecols=["Airbnb Listing URL", "Revenue"])
+BT["rid"] = BT["Airbnb Listing URL"].astype(str).str.extract(r"rooms/(\d+)")[0]
+ACT = BT.dropna(subset=["rid"]).drop_duplicates("rid").set_index("rid")["Revenue"].to_dict()
 
 # ---------------------------------------------------------------- 1. the homes
-KEEP = pm.CORE + pm.COMPARABLE
-A = pd.concat([df[df["sr"].isin(KEEP) & (df["Bedrooms"] >= 3)].assign(src="cleaned"), se[se["sr"].isin(KEEP) & (se["Bedrooms"] >= 3)].assign(src="seasonal")], ignore_index=True)
-A["rid"] = A["Listing URL"].astype(str).str.extract(r"rooms/(\d+)")[0]
-assert set(A["rid"]) == {x["id"] for x in SET} and len(A) == 54, len(A)
-A = A[~A["rid"].isin(DUP)].reset_index(drop=True)
+KEEP = pm.BOX
+ALL = pd.concat([df[df["Bedrooms"] >= 3].assign(src="cleaned"), se[se["Bedrooms"] >= 3].assign(src="seasonal")], ignore_index=True)
+ALL["rid"] = ALL["Listing URL"].astype(str).str.extract(r"rooms/(\d+)")[0]
+ALL = ALL[~ALL["rid"].isin(DUP)].drop_duplicates("rid").reset_index(drop=True)
+A = ALL[ALL["sr"].isin(KEEP)].reset_index(drop=True)
+assert A["rid"].isin(BL).all(), "a Buy Box home has no blind rating"
+POOL_OF = lambda sr: "core" if sr in pm.CORE else sr
 FLAGS = [("hot_tub", "HAS_hot_tub"), ("sauna", "HAS_sauna"), ("game_room", "HAS_game_room"), ("fire_pit", "HAS_fire_pit"), ("waterfront", "HAS_waterfront"),
          ("outdoor_dining_area", "HAS_outdoor_dining_area"), ("pool_table", "HAS_pool_table")]
-ARCH = {"ranch": "ranch", "twostorey": "twostorey", "log": "log", "cabin": "log", "modern": "modern", "lodge": "lodge", "barn": "other", "manufactured": "manufactured", "other": "other"}
+ARCH = {"ranch": "ranch", "twostorey": "twostorey", "log": "log", "cabin": "log", "modern": "modern", "lodge": "lodge", "barn": "other", "manufactured": "manufactured", "townhouse": "other", "other": "other"}
 
 
 def cls_of(b):
@@ -70,17 +83,20 @@ def cls_of(b):
 
 pts = []
 for _, r in A.iterrows():
-    b, s = BL[r["rid"]], SITE.get(r["rid"], {})
-    pts.append({"id": r["rid"], "t": str(r["Listing_Title"]), "rev": r0(r["Revenue Potential"]), "act": r0(s.get("revActual")),
+    b = BL[r["rid"]]
+    pts.append({"id": r["rid"], "t": str(r["Listing_Title"]), "rev": r0(r["Revenue Potential"]), "act": r0(ACT.get(r["rid"])),
                 "br": int(r["Bedrooms"]), "ba": r2(r["Baths"], 1), "sl": int(r["Sleeps"]), "adr": r0(r["ADR"]), "occ": r2(r["Occupancy"] * 100, 0), "vs": r2(r["idx"]),
-                "area": r["sr"], "core": bool(r["sr"] in pm.CORE), "src": r["src"], "lat": r2(r["Lat"], 5), "lng": r2(r["Long"], 5), "riverKm": r2(r["river_km"], 1),
+                "area": r["sr"], "core": bool(r["sr"] in pm.CORE), "pool": POOL_OF(r["sr"]), "src": r["src"], "lat": r2(r["Lat"], 5), "lng": r2(r["Long"], 5), "riverKm": r2(r["river_km"], 1),
                 "f": [k for k, c in FLAGS if r.get(c, 0) == 1], "cls": cls_of(b), "arch": ARCH[b["arch"]], "lux": b["lux"], "fin": b["finish"], "view": b["view"],
                 "vfrom": b["viewFrom"], "deck": b["deck"], "setting": b["setting"], "ach": bool(b["achievable"]), "note": b["note"],
-                "img": f"assets/buybox/ladder/{r['rid']}.jpg", "zoning": r["zoning"] or None, "strict": bool(r["zoning_strict"]),
-                "bench": r0(s.get("above_river_m")), "bank": s.get("bank"), "parcelAc": r2(s.get("parcel_ac"), 1)})
+                "img": f"assets/buybox/ladder/{r['rid']}.jpg", "zoning": r["zoning"] or None, "strict": bool(r["zoning_strict"]), "rule": pm.str_rule(r["Lat"], r["Long"])})
+for p in pts:
+    if p["id"] in SITE and SITE[p["id"]].get("revActual") is not None:
+        assert abs(SITE[p["id"]]["revActual"] - (p["act"] or 0)) <= 1, p["id"]
 pts.sort(key=lambda p: -p["rev"])
 P = pd.DataFrame(pts)
 core = P[P["core"]]
+box = P
 
 
 def qs(s):
@@ -92,35 +108,87 @@ def grp(d):
     return {"n": len(d), "q": qs(d["rev"]), "act": r0(d["act"].median()) if len(d) else None, "ge105": r2((d["rev"] >= 105000).mean()), "ge120": r2((d["rev"] >= 120000).mean())}
 
 
-ach = core[core["ach"]]
-tub = ach["f"].apply(lambda f: "hot_tub" in f)
-seg = {"all": grp(core), "clean": grp(core[core["src"] == "cleaned"]), "ach": grp(ach), "achTub": grp(ach[tub]), "achNoTub": grp(ach[~tub]),
-       "achTubView": grp(ach[tub & (ach["view"] >= 2)]), "lux": grp(core[core["cls"] == "lux"]),
-       "lfl": grp(ach[ach["br"].between(3, 4) & ach["ba"].between(2, 3) & ach["sl"].between(8, 12)]),
-       "ach4sl11": grp(ach[(ach["br"] >= 4) & (ach["sl"] >= 11)]),
-       "actPot": r2((core["act"] / core["rev"]).median()), "nSeas": int((core["src"] == "seasonal").sum()), "nComp": int((~P["core"]).sum())}
-seg["cls"] = {k: int((core["cls"] == k).sum()) for k in ("upd", "std", "lux")}
+def segs(d):
+    ach = d[d["ach"]]
+    tub = ach["f"].apply(lambda f: "hot_tub" in f)
+    o = {"all": grp(d), "clean": grp(d[d["src"] == "cleaned"]), "ach": grp(ach), "achTub": grp(ach[tub]), "achNoTub": grp(ach[~tub]),
+         "achTubView": grp(ach[tub & (ach["view"] >= 2)]), "lux": grp(d[d["cls"] == "lux"]),
+         "lfl": grp(ach[ach["br"].between(3, 4) & ach["ba"].between(2, 3) & ach["sl"].between(8, 12)]),
+         "ach4sl11": grp(ach[(ach["br"] >= 4) & (ach["sl"] >= 11)]),
+         "actPot": r2((d["act"] / d["rev"]).median()), "nSeas": int((d["src"] == "seasonal").sum())}
+    o["cls"] = {k: int((d["cls"] == k).sum()) for k in ("upd", "std", "lux")}
+    return o
 
-# all sizes in the core (cleaned): does 3BR+ hold?
-call = df[df["sr"].isin(pm.CORE)]
+
+seg = segs(box)
+seg["nCore"], seg["nExp"] = int(box["core"].sum()), int((~box["core"]).sum())
+segCore = segs(core)
+segPool = {k: segs(box[box["pool"] == k]) for k in ["core"] + pm.EXPANSION}
+ach = box[box["ach"]]
+
+# all sizes in the box (cleaned): does 3BR+ hold?
+call = df[df["sr"].isin(pm.BOX)]
 byBr = []
 for lab, m in [("1BR", call["Bedrooms"] <= 1), ("2BR", call["Bedrooms"] == 2), ("3BR", call["Bedrooms"] == 3), ("4BR", call["Bedrooms"] == 4), ("5BR+", call["Bedrooms"] >= 5)]:
     d = call[m]
     byBr.append({"label": lab, "n": len(d), "med": r0(d["Revenue Potential"].median()), "p25": r0(d["Revenue Potential"].quantile(.25)), "p75": r0(d["Revenue Potential"].quantile(.75)),
                  "sleeps": r0(d["Sleeps"].median()), "adr": r0(d["ADR"].median()), "occ": r2(d["Occupancy"].median() * 100, 0)})
 
-# ---------------------------------------------------------------- 2. subregions, Gardiner, seasonality
+# ---------------------------------------------------------------- 2. pockets: the box and the rest of the workbook
 seasM = RA["pool"]["seasonality"]
+EP = EXP["pockets"]
+DECIDE = {
+    "pinecreek": ("in", "Core comp pool", "Most of the core's stock; east-bank benches and river lots."),
+    "emigrant": ("in", "Core comp pool", "Benches under Emigrant Peak and Chico Hot Springs; the strongest views."),
+    "gardiner": ("in", "Core comp pool, Gardiner comps first", "Same revenue level on a summer calendar."),
+    "hoppers": ("in", "Own comp pool",
+                "Ordinary houses that earn like the core for the same product, but guests come for views and quiet, rarely Yellowstone: a Bozeman–Livingston base. "
+                "On the Gallatin side, STRs need a conditional-use permit (Bozeman Pass district) or are not a listed use (Bear Canyon, Trail Creek, Bridger Canyon's ranch zones)."),
+    "livrural": ("in", "Own comp pool; Pine Creek as the fallback",
+                 "Paradise Valley demand (Yellowstone, the river, a summer calendar) on the most affordable land in the box, but only 4 homes and none lists a hot tub: a value-add pocket with thin comps."),
+    "gateway": ("in", "Own comp pool; price-limited",
+                "The same product earns the same as in the core, and the land is unzoned. Demand leans to Bozeman and Big Sky (skiing, winter stays), so its own comps. "
+                "The catch is price: most houses assess well above the box's price guide."),
+    "livingston": ("out", "Reference", "In-town houses earn 0.6× their size's typical revenue; the city permit is open, the revenue is not."),
+    "bozeman": ("out", "Closed to investors", "No new non-owner-occupied STR permits since December 2023, and a different product: in-town houses, few hot tubs, MSU and downtown demand."),
+    "gvalley": ("out", "Reference", "The same house earns clearly less here, few homes have a view, and most of the land is zoned without STRs (the Bozeman-area ring, the canyon districts) or pending (Four Corners)."),
+    "bridger": ("out", "Different product", "Ski houses in the trees at Bridger Bowl: winter demand, no views, 3 homes. STRs are allowed only in the ski base zones."),
+    "belgrade": ("out", "Reference", "Airport-side subdivisions at 0.7× their size's typical revenue."),
+    "bigsky": ("out", "Separate market", "The highest revenue in the workbook, but a ski-resort market with resort tax and covenants, and 95% of improved parcels assess above $800k."),
+}
 sub = []
 for k, *_ in pm.SUBREGIONS:
     d = df[df["sr"] == k]
     d3 = d[d["Bedrooms"] >= 3]
     h = P[P["area"] == k]
+    e = EP[k]
+    dec = DECIDE[k]
     sub.append({"key": k, "name": pm.SR[k]["name"], "status": pm.SR[k]["status"], "sub": pm.SR[k]["sub"], "color": pm.SR[k]["color"],
+                "pool": "core" if k in pm.CORE else k, "verdict": dec[0], "poolNote": dec[1], "why": dec[2],
                 "n": len(d), "med": r0(d["Revenue Potential"].median()), "idx": r2(d["idx"].median()), "n3": len(d3), "med3": r0(d3["Revenue Potential"].median()) if len(d3) else None,
                 "idx3": r2(d3["idx"].median()) if len(d3) else None, "nSet": len(h), "medSet": r0(h["rev"].median()) if len(h) else None,
-                "summer": (seasM.get(k) or {}).get("jjas"), "winter": (seasM.get(k) or {}).get("winter"), "nRev": (seasM.get(k) or {}).get("n")})
+                "summer": (seasM.get(k) or {}).get("jjas"), "winter": (seasM.get(k) or {}).get("winter"), "nRev": (seasM.get(k) or {}).get("n"),
+                "x": {kk: e.get(kk) for kk in ("n3", "n3clean", "med3", "p25", "p75", "idx3", "adr", "occ", "sleeps", "tub", "rated", "ach", "view23", "open", "deckLarge",
+                                              "ordTub", "ordNoTub", "effect", "demand", "rules", "nbMed", "stock")}})
+xc = EP["_core"]
+coreX = {kk: xc.get(kk) for kk in ("n3", "med3", "idx3", "adr", "occ", "sleeps", "tub", "rated", "ach", "view23", "open", "deckLarge", "ordTub", "ordNoTub", "demand", "rules", "nbMed", "stock")}
 disc = RA["pool"]["disc"]
+# every 3BR+ home of the workbook (cleaned + seasonal, deduplicated), for the boundary chart
+allh = []
+for _, r in ALL.iterrows():
+    b = BL.get(r["rid"])
+    allh.append({"id": r["rid"], "t": str(r["Listing_Title"])[:60], "rev": r0(r["Revenue Potential"]), "br": int(r["Bedrooms"]), "sl": int(r["Sleeps"]), "area": r["sr"], "src": r["src"],
+                 "lat": r2(r["Lat"], 4), "lng": r2(r["Long"], 4), "tub": int(r.get("HAS_hot_tub", 0) == 1), "cls": cls_of(b) if b else None, "view": b["view"] if b else None})
+# three typical ordinary homes per rated pocket (closest to the pocket's median), for the pocket cards
+typ = {}
+RATED = ALL[ALL["rid"].isin(BL)].copy()
+for k in pm.BOX + ["gvalley", "bridger"]:
+    d = RATED[(RATED["sr"] == k)]
+    d = d[[BL[i]["achievable"] for i in d["rid"]]] if len(d) else d
+    if not len(d):
+        continue
+    m = d["Revenue Potential"].median()
+    typ[k] = d.assign(dd=(d["Revenue Potential"] - m).abs()).sort_values("dd")["rid"].head(3).tolist()
 
 # ---------------------------------------------------------------- 3. design references and amenity library (photo picks checked on the contact sheets)
 IDX = {x["id"]: n for n, x in enumerate(SET)}
@@ -128,6 +196,9 @@ BYN = {n: x["id"] for n, x in enumerate(SET)}
 REFS = [(4, [0, 1, 7]), (14, [2, 0, 4]), (34, [0, 1, 2]), (16, [1, 3, 0]), (45, [1, 0, 7]), (46, [1, 5, 7]),
         (3, [1, 0, 3]), (10, [2, 1, 6]), (47, [0, 4, 2]), (11, [1, 0, 6]), (15, [0, 1, 4]), (17, [0, 1, 2]),
         (0, [0, 2, 3]), (1, [0, 2, 4]), (53, [1, 2, 4]), (7, [0, 5, 6])]
+# expansion pockets (by listing id; photo picks checked on a contact sheet of the six candidates)
+REFS_EX = [("1052163219746439012", [3, 0, 2]), ("1163830278096071526", [0, 1, 3]), ("867587993038577574", [4, 2, 1]),
+           ("1120281773814058807", [2, 3, 5]), ("1115952646625556749", [3, 0, 1])]
 LIB = [
     {"key": "view", "title": "A deck or porch that faces the view", "call": "Buy it", "kind": "buy",
      "why": "The structural item. Homes whose photos show a clear mountain view from the deck or great room earn more after size, finish and hot tub are allowed for; a view seen only from the living room, with no outdoor space facing it, does not carry the same premium.",
@@ -182,9 +253,12 @@ def shot_home(n):
     return BYN[n]
 
 
-jobs = [(x["id"], 0, 640, LAD / f"{x['id']}.jpg") for x in SET]
+cover_ids = sorted(set(P["id"]) | {i for v in typ.values() for i in v})
+jobs = [(i, 0, 640, LAD / f"{i}.jpg") for i in cover_ids]
 for n, ks in REFS:
     jobs += [(BYN[n], k, 800, AMD / f"{BYN[n]}_{k}.jpg") for k in ks]
+for i, ks in REFS_EX:
+    jobs += [(i, k, 800, AMD / f"{i}_{k}.jpg") for k in ks]
 for row in LIB:
     jobs += [(shot_home(n), k, 800, AMD / f"{shot_home(n)}_{k}.jpg") for n, k, *_ in row["shots"]]
 with ThreadPoolExecutor(10) as ex:
@@ -192,7 +266,8 @@ with ThreadPoolExecutor(10) as ex:
 print("photos:", len(jobs), "jobs,", len(errs), "errors", errs[:3])
 
 PT = {p["id"]: p for p in pts}
-refs = [{"id": BYN[n], "photos": [f"assets/buybox/amen/{BYN[n]}_{k}.jpg" for k in ks]} for n, ks in REFS if BYN[n] in PT]
+refs = [{"id": BYN[n], "photos": [f"assets/buybox/amen/{BYN[n]}_{k}.jpg" for k in ks]} for n, ks in REFS if BYN[n] in PT] + \
+       [{"id": i, "photos": [f"assets/buybox/amen/{i}_{k}.jpg" for k in ks]} for i, ks in REFS_EX if i in PT]
 lib = []
 for row in LIB:
     shots = []
@@ -200,9 +275,9 @@ for row in LIB:
         hid = shot_home(n)
         shots.append({"id": hid, "src": f"assets/buybox/amen/{hid}_{k}.jpg", "cap": cap, "tier": tier})
     lib.append(dict(row, shots=shots))
-# contrast: ordinary (achievable) core homes in the bottom quarter, with what they lack
-lowq = core[core["ach"]]["rev"].quantile(0.25)
-weak = core[core["ach"] & (core["rev"] <= lowq)].sort_values("rev")
+# contrast: ordinary (achievable) homes in the bottom quarter of the box, with what they lack
+lowq = box[box["ach"]]["rev"].quantile(0.25)
+weak = box[box["ach"] & (box["rev"] <= lowq)].sort_values("rev")
 WEAK = [p for p in weak["id"].tolist()][:4]
 
 # ---------------------------------------------------------------- 4. underwriting: sheets, comp sets, price
@@ -224,7 +299,7 @@ for f in FIN:
     compsets.setdefault(key, []).append(f["file"])
     revs = [c["rev"] for c in pr["comps"] if c["rev"]]
     cl = [PT[i]["cls"] if i in PT else None for i in ids]
-    outside = [i for i in ids if (LIST.get(i) or {}).get("loc") != "Approved core"]
+    outside = [i for i in ids if (LIST.get(i) or {}).get("loc") != "Core market"]
     small = [c for c in pr["comps"] if (c["br"] or 0) < 3]
     down = f["price"] * f["dp"]
     closing = f["price"] * pr["inputs"]["closingPct"]
@@ -245,7 +320,7 @@ for key in ("be", "r5", "r8"):
     b, a = np.polyfit(x, y, 1)
     fit[key] = {"a": r0(a), "b": r2(b, 4), "r2": r2(1 - ((y - (a + b * x)) ** 2).sum() / ((y - y.mean()) ** 2).sum(), 3)}
 # what each price needs (the sheets' own financing, OPEX and setup, fitted across the four sheets)
-ladder_ach = core[core["ach"]]
+ladder_ach = box[box["ach"]]
 price = []
 for pr_ in (600000, 700000, 759000, 799000, 900000, 975000):
     be = fit["be"]["a"] + fit["be"]["b"] * pr_
@@ -270,25 +345,47 @@ for p in pts:
     fp = RS / "reviews" / f"{p['id']}.json"
     if fp.exists():
         for rv in json.loads(fp.read_text()).get("reviews", []):
-            g = "gardiner" if p["area"] == "gardiner" else "valley" if p["core"] else "other"
+            g = "gardiner" if p["area"] == "gardiner" else "valley" if p["core"] else p["area"]
             mon_sub.setdefault(g, [0] * 12)[int(rv["date"][5:7]) - 1] += 1
 share = REV["share"] if isinstance(REV["share"], dict) else json.loads(REV["share"].replace("'", '"'))
 
+# map rings for drawing only (simplified ~60 m; the underwriting page classifies on data/geo.json's exact rings)
+def _rings(g, tol):
+    g = g.simplify(tol, preserve_topology=True)
+    out = []
+    for q in ([g] if g.geom_type == "Polygon" else list(g.geoms)):
+        out.append([[round(y, 4), round(x, 4)] for x, y in q.exterior.coords])
+        out += [[[round(y, 4), round(x, 4)] for x, y in h.coords] for h in q.interiors]
+    return out
+
+
+_PG = pm.polygons()
+GEO_SUBS = [dict(pm.SR[k], rings=_rings(_PG[k], 0.0006)) for k, *_ in pm.SUBREGIONS]
+GEO_ZON = [{"name": z["name"], "rule": z["rule"], "county": z["county"], "rings": _rings(z["geom"], 0.0004)} for z in pm.zoning() if z["rule"] != "open"]
+
+
+# the factor badges: the Buy Box homes' regression with a dummy per expansion pocket (expand.py), keyed as the page reads it
+MODEL = dict(EXP["modelBox"])
+MODEL["HAS_hot_tub"] = MODEL.pop("tub")
 BB = {
     "generated": "2026-12-03", "snapshot": mc.SNAPSHOT, "seasonalRule": pm.SEASONAL_RULE, "dup": DUP,
-    "pts": pts, "seg": seg, "byBr": byBr, "subregions": sub, "disc": disc,
-    "tests": {"pool": RA["pool"]["tests"], "seasonal": RA["seasonal"], "model": RA["blind"]["model"], "modelCore": RA["blind"]["model_core"],
+    "pts": pts, "seg": seg, "segCore": segCore, "segPool": segPool, "byBr": byBr, "subregions": sub, "coreX": coreX, "disc": disc, "allh": allh, "typ": typ,
+    "expand": {"model": EXP["model"], "modelBox": EXP["modelBox"], "nRated": EXP["nRated"], "nReviews": EXP["nReviews"], "nReviewHomes": EXP["nReviewHomes"],
+               "stockBands": EXP["stockBands"], "themes": EXP["themes"], "ruleLabel": pm.RULE_LABEL},
+    "tests": {"pool": RA["pool"]["tests"], "seasonal": RA["seasonal"], "model": MODEL, "model2": RA["blind"]["model"], "modelCore": RA["blind"]["model_core"],
               "hot": {"variants": {k: [{"name": h["name"], "n": h["n"], "ratio": h["ratio"]} for h in v if h["ok"]] for k, v in RA["hotspots"]["variants"].items()}, "perm": RA["hotspots"]["perm"]},
               "views": {k: RA["views"][k] for k in ("rho_bench", "p_bench", "rho_reviews", "p_reviews", "bank")}, "viewRho": RA["blind"]["rho_view"], "viewP": RA["blind"]["p_view"],
               "lot": {"rho_acres": RA["lot"]["rho_acres"], "acres": RA["lot"]["acres"]}},
     "refs": refs, "lib": lib, "weak": WEAK, "costs": costs,
     "reviews": {"n": REV["n"], "listings": REV["listings"], "share": share, "months": REV["months"], "byArea": mon_sub},
     "fin": fin, "fit": fit, "price": price, "ceil": ceil, "reg": REG,
-    "geo": {"subregions": GEO["subregions"], "river": GEO["river"], "zoning": [z for z in GEO["zoning"] if z["strict"]], "anchor": GEO["anchor"]},
+    "geo": {"subregions": GEO_SUBS, "river": GEO["river"], "zoning": GEO_ZON, "anchor": GEO["anchor"],
+            "landmarks": GEO["landmarks"], "communities": GEO["communities"]},
     "flagLabel": {"hot_tub": "Hot tub", "sauna": "Sauna", "game_room": "Game room", "fire_pit": "Fire pit", "waterfront": "Waterfront", "outdoor_dining_area": "Outdoor dining", "pool_table": "Pool table"},
 }
 (ROOT / "js" / "buybox_data.js").write_text("/* generated by scripts/build_buybox.py — do not edit */\nwindow.BB = " + json.dumps(BB, separators=(",", ":"), ensure_ascii=False) + ";\n", encoding="utf-8")
-print("buybox_data.js:", round((ROOT / "js" / "buybox_data.js").stat().st_size / 1024), "KB;", len(pts), "homes (", len(core), "core )")
+print("buybox_data.js:", round((ROOT / "js" / "buybox_data.js").stat().st_size / 1024), "KB;", len(pts), "homes (", len(core), "core )", len(allh), "3BR+ in the workbook")
+print("pools:", {k: (v["all"]["n"], v["all"]["q"][1], v["achTub"]["n"], v["achTub"]["q"][:2]) for k, v in segPool.items()})
 print("seg:", json.dumps({k: seg[k] for k in ("all", "clean", "ach", "achTub", "achNoTub", "lfl", "actPot", "cls")}))
 print("ceil:", ceil, "fit:", fit)
 print("sheets:", [(f["file"], f["comp"], f["cashIn"], f["setupShare"], f["taxPct"], f["beAct"]) for f in fin])

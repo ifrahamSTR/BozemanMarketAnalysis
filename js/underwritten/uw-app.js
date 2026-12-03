@@ -20,7 +20,7 @@
 /* global UWMath, UWGeo, UWCsv, UWRules */
 (function () {
   const UW = (window.UW = {});
-  UW.VERSION = "20261203-pvg1";
+  UW.VERSION = "20261203-pvg3";
   const LS_KEY = "bozemanUW.v1";
 
   // ---------------------------------------------------------------------------
@@ -243,7 +243,7 @@
 
   // Distance band set on a card (kept under the shared code's "waterfront" key): wins over the pin's reading (see UWGeo.classify).
   UW.WATERFRONT_TYPES = ["Core", "Comparable", "Outside"];
-  UW.WATERFRONT_LABEL = { Core: "Approved core", Comparable: "Comparable", Outside: "Outside the approved market" };
+  UW.WATERFRONT_LABEL = { Core: "Core market", Comparable: "Expansion pocket", Outside: "Outside the buy box" };
   function placeFor(geo, notes, waterfront) {
     if (!geo) return null;
     return UWGeo.classify(geo.lat, geo.lng, notes, waterfront && waterfront !== "auto" ? waterfront : null);

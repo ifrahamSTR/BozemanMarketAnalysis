@@ -317,7 +317,7 @@
       radio("revenue", "Revenue potential", "Five bands, lightest under $40k") +
       radio("tier", "Against same-size homes", "Top 10% / top 11–25% / the rest, for its bedroom size") +
       radio("area", "Subregion", "Six corridor subregions and three reference areas: " + UW.areas.map((a) => a.name).join(", ")) +
-      radio("loc", "Market status", "Approved core, comparable, outside the approved market") + "</fieldset>" +
+      radio("loc", "Buy Box status", "Core market, expansion pocket, outside the buy box") + "</fieldset>" +
       '<fieldset class="uw-fs"><legend>Show</legend>' + tog("uw", "Acquisition targets: underwritten") + tog("newl", "Acquisition targets: new listings") + tog("village", "Yellowstone North Entrance and Chico Hot Springs") + tog("peaks", "Approved-market subregions and the Yellowstone River") + tog("places", "Towns, passes and Emigrant Peak") +
       tog("areas", "Area outlines") + tog("labels", "Area names") + tog("ghosts", "Filtered-out comps, as faint grey dots") + tog("ranks", "Rank numbers on the matches") + tog("ring", "Search ring round the target") + "</fieldset>" +
       '<p class="uw-fnote">Quicker: the map’s <strong>View</strong> box (top right) also hides the bottom 25% of homes for their size, or shows only the top 25%, and has a one-click <strong>Clean map</strong>.</p>' +

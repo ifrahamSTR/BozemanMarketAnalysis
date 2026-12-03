@@ -32,7 +32,7 @@ let failures = 0; const ok = (c, m) => { if (!c) { failures++; console.log('FAIL
       const m = UWRules.matchLocation(UW.listings, t, { zone: true });
       const card = document.getElementById('uw-card-' + id);
       return { street: prop.street, open: !!(card && card.classList.contains('is-open')), sheetCells: card ? card.querySelectorAll('.uw-pane[data-pane="sheet"] td, .uw-pane[data-pane="sheet"] input').length : 0,
-        matches: m.length, allCore: m.every((x) => x.l.zone === 'pvg' && x.l.loc === 'Approved core'), nearest: m.slice(0, 3).map((x) => x.l.area + ' ' + x.d.toFixed(1) + 'mi') };
+        matches: m.length, allCore: m.every((x) => x.l.zone === 'pvg' && x.l.loc === 'Core market'), nearest: m.slice(0, 3).map((x) => x.l.area + ' ' + x.d.toFixed(1) + 'mi') };
     }, pr);
     res.push(r);
   }

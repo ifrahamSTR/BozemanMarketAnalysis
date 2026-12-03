@@ -126,14 +126,14 @@ G.init(GEO, listings);
   console.log(`  ok   every listing's own point gives its area (cluster), zone, setting and distances (${own} of ${listings.length})`);
   // A setting chosen on the card wins over the pin.
   const far = listings.find((l) => l.area === "bozeman");
-  ok(G.classify(far.lat, far.lng, "", "Core").loc === "Approved core" && G.classify(far.lat, far.lng).loc === "Outside the approved market" && G.classify(far.lat, far.lng).waterfrontDefault === "Outside", "a status chosen on the card does not win");
-  ok(G.classify(GEO.anchor.lat, GEO.anchor.lng).beachKm === 0 && G.classify(GEO.anchor.lat, GEO.anchor.lng).area === "gardiner" && G.classify(GEO.anchor.lat, GEO.anchor.lng).loc === "Approved core", "the North Entrance is not 0 km / Gardiner Gateway / approved core");
+  ok(G.classify(far.lat, far.lng, "", "Core").loc === "Core market" && G.classify(far.lat, far.lng).loc === "Outside the buy box" && G.classify(far.lat, far.lng).waterfrontDefault === "Outside", "a status chosen on the card does not win");
+  ok(G.classify(GEO.anchor.lat, GEO.anchor.lng).beachKm === 0 && G.classify(GEO.anchor.lat, GEO.anchor.lng).area === "gardiner" && G.classify(GEO.anchor.lat, GEO.anchor.lng).loc === "Core market", "the North Entrance is not 0 km / Gardiner Gateway / core market");
   // Pools: the three core subregions share one; Livingston town, Bozeman and Big Sky never join it.
-  ok(["pinecreek", "emigrant", "gardiner"].every((k) => GEO.pools[k] === "pvg") && ["livingston", "bozeman", "bigsky", "belgrade", "hoppers", "northvalley"].every((k) => GEO.pools[k] !== "pvg"), "the core comp pool is wrong: " + JSON.stringify(GEO.pools));
-  ok(listings.filter((l) => l.zone === "pvg").length === 89 && listings.filter((l) => l.zone === "pvg").every((l) => l.loc === "Approved core"), "the core pool does not hold exactly the 89 approved-core homes");
+  ok(["pinecreek", "emigrant", "gardiner"].every((k) => GEO.pools[k] === "pvg") && ["livingston", "bozeman", "bigsky", "belgrade", "hoppers", "livrural", "gateway"].every((k) => GEO.pools[k] !== "pvg"), "the core comp pool is wrong: " + JSON.stringify(GEO.pools));
+  ok(listings.filter((l) => l.zone === "pvg").length === 89 && listings.filter((l) => l.zone === "pvg").every((l) => l.loc === "Core market"), "the core pool does not hold exactly the 89 core-market homes");
   // Postal city does not decide: 40 Obsidian Rd, Livingston sits in Pine Creek & Pray; downtown Livingston is excluded.
-  ok(G.classify(45.395235, -110.670118).area === "pinecreek" && G.classify(45.66239, -110.56159).area === "livingston" && G.classify(45.66239, -110.56159).loc === "Outside the approved market", "Obsidian Rd / downtown Livingston classified wrongly");
-  ok(G.classify(45.6655, -110.7183).area === "hoppers" && G.classify(45.6655, -110.7183).loc === "Comparable", "Hoppers is not in the comparable Hoppers & Bozeman Pass subregion");
+  ok(G.classify(45.395235, -110.670118).area === "pinecreek" && G.classify(45.66239, -110.56159).area === "livingston" && G.classify(45.66239, -110.56159).loc === "Outside the buy box", "Obsidian Rd / downtown Livingston classified wrongly");
+  ok(G.classify(45.6655, -110.7183).area === "hoppers" && G.classify(45.6655, -110.7183).loc === "Expansion pocket", "Hoppers is not in the Hoppers & Bozeman Pass expansion pocket");
   const a = G.zillowAddress("https://www.zillow.com/homedetails/19-Aquila-Ln-Emigrant-MT-59027/12345678_zpid/");
   ok(a && a.street === "19 Aquila Ln" && a.city === "Emigrant" && a.state === "MT" && a.zip === "59027" && a.zpid === "12345678", "Zillow slug not read: " + JSON.stringify(a));
   const k = G.zillowAddress("https://www.zillow.com/homedetails/1-Main-St-Gallatin-Gateway-MT-59730/1_zpid/");
@@ -156,9 +156,10 @@ const ctx = { byId, index: UW.audit.index || {}, badUrls: UW.audit.badUrls || {}
   const tsv = C.compsTSV([R.rowFromListing(listings[3], "a"), R.rowFromListing(listings[0], "b")]).split("\n");
   ok(tsv.length === 2 && tsv.every((r) => r.split("\t").length === 15) && +tsv[0].split("\t")[1] >= +tsv[1].split("\t")[1], "copied rows are not 15 columns in revenue order");
   ok(COMPS.n === 419 && listings.length === 419, "comps.json is not the 419 entire homes");
-  ok(COMPS.areas.map((a) => a.name).join() === "Pine Creek & Pray,Emigrant, Chico & Upper Valley,Gardiner Gateway,Hoppers & Bozeman Pass,North Valley & Livingston rural,Livingston town,Bozeman,Belgrade & Manhattan,Big Sky & Gallatin Canyon", "the areas are not the six subregions and three reference areas");
+  ok(COMPS.areas.map((a) => a.name).join() === "Pine Creek & Pray,Emigrant, Chico & Upper Valley,Gardiner Gateway,Hoppers & Bozeman Pass,Livingston outskirts,Gallatin Gateway & south foothills,Livingston town,Bozeman (city),Gallatin Valley & Bozeman ring,Bridger Canyon & Bridger Bowl,Belgrade & Manhattan towns,Big Sky & Gallatin Canyon", "the areas are not the twelve pockets (3 core, 3 expansion, 6 outside)");
+  ok(COMPS.areas.filter((a) => a.status === "expansion").map((a) => a.pool).join() === "hoppers,livrural,gateway", "each expansion pocket is not its own comp pool");
   ok(COMPS.minRevDefault === null && listings.every((l) => l.snowKm >= 0 && l.lake), "a default revenue floor is set, or a listing has no lake distance");
-  console.log("  ok   Zillow URL / title / workbook row classes; 419 entire homes pickable, the 27 rooms not; nine areas; copy rows 15 columns, revenue high to low");
+  console.log("  ok   Zillow URL / title / workbook row classes; 419 entire homes pickable, the 27 rooms not; twelve pockets, each expansion pocket its own pool; copy rows 15 columns, revenue high to low");
 }
 
 // ---------------------------------------------------------------------------
@@ -172,16 +173,16 @@ console.log("\n5. MATCHING\n");
   const above = listings;
   const vm = R.matchLocation(above, { lat: vt.lat, lng: vt.lng, zone: vt.zone, beds: 3 }, { zone: true });
   const cm = R.matchLocation(above, { lat: ct.lat, lng: ct.lng, zone: ct.zone, beds: 3 }, { zone: true });
-  ok(vm.length > 0 && vm.every((x) => x.l.zone === "pvg" && x.l.loc === "Approved core" && Math.abs(x.l.bedrooms - 3) <= 1), "Pine Creek target: a match outside the core pool (Bozeman, Big Sky or Livingston town) or beyond bedrooms +/-1");
+  ok(vm.length > 0 && vm.every((x) => x.l.zone === "pvg" && x.l.loc === "Core market" && Math.abs(x.l.bedrooms - 3) <= 1), "Pine Creek target: a match outside the core pool (Bozeman, Big Sky or Livingston town) or beyond bedrooms +/-1");
   ok(cm.length > 0 && cm.every((x) => x.l.zone === "bozeman" && Math.abs(x.l.bedrooms - 3) <= 1), "Bozeman target: a match from another area or beyond bedrooms +/-1");
   ok([vm, cm].every((m) => m.every((x, i) => !i || x.d >= m[i - 1].d)), "location matches are not nearest first");
   const off = R.matchLocation(above, { lat: vt.lat, lng: vt.lng, zone: vt.zone, beds: 3 }, { zone: false });
   ok(off.length > vm.length && off.some((x) => x.l.zone !== "pvg"), "turning 'same pool' off does not widen the match");
   const gm = R.matchLocation(above, { lat: vt.lat, lng: vt.lng, zone: vt.zone, waterType: "Comparable", beds: 4 }, { zone: false, water: true });
-  ok(gm.length > 0 && gm.every((x) => x.l.loc === "Comparable"), "same status: a comparable-status search matched a home of another status");
+  ok(gm.length > 0 && gm.every((x) => x.l.loc === "Expansion pocket"), "same status: an expansion-status search matched a home of another status");
   const gz = R.matchLocation(above, { lat: 45.0351, lng: -110.7127, zone: "pvg", beds: 4 }, { zone: true });
   ok(gz.length > 0 && gz[0].l.area === "gardiner" && gz.every((x) => x.l.zone === "pvg"), "a Gardiner target's nearest core comp is not in Gardiner Gateway");
-  console.log(`  ok   location: Pine Creek 3BR target ${vm.length} matches (all in the core pool), Bozeman 3BR target ${cm.length} (all Bozeman), nearest first; pool off widens to ${off.length}; a comparable-status 4BR search gets ${gm.length}; a Gardiner 4BR target sees Gardiner comps first (${gz.length} in the core pool)`);
+  console.log(`  ok   location: Pine Creek 3BR target ${vm.length} matches (all in the core pool), Bozeman 3BR target ${cm.length} (all Bozeman), nearest first; pool off widens to ${off.length}; an expansion-status 4BR search gets ${gm.length}; a Gardiner 4BR target sees Gardiner comps first (${gz.length} in the core pool)`);
   const am = R.matchAmenity(listings, prof(2, ["hot_tub"]), { bedsExact: true, sleepsWindow: 2, pool: null, prefs: Object.fromEntries(R.AMENITY_ORDER.map((f) => [f, "prefer"])) });
   ok(am.length === listings.length, "amenity ranking dropped homes (it must rank the whole market)");
   const firstOff = am.findIndex((x) => x.bedsTier > 0);
@@ -201,7 +202,7 @@ console.log("\n5. MATCHING\n");
   ok(r2.result === "duplicate" && r2.rows.length === 1, "adding the same comp twice duplicated it");
   r2 = R.addToSet(rows, cm[0].l, { byId, mode: "amenity", note: note("amenity") });
   ok(r2.result === "both" && /^\[Location \+ Amenity match\] /.test(r2.rows[0].notes), "a comp found by both modes is not retagged");
-  ok(/^\[Location match\] \d+\.\d mi from 123 Example Rd · \d+BR\/[\d.]+BA · sleeps \d+/.test(rows[0].notes) && / · (Approved core|Comparable|Outside the approved market) · Bozeman$/.test(rows[0].notes),
+  ok(/^\[Location match\] \d+\.\d mi from 123 Example Rd · \d+BR\/[\d.]+BA · sleeps \d+/.test(rows[0].notes) && / · (Core market|Expansion pocket|Outside the buy box) · Bozeman$/.test(rows[0].notes),
     "auto note not in the expected form: " + rows[0].notes);
   let full = [];
   listings.slice(0, 20).forEach((l) => { full = R.addToSet(full, l, { byId, mode: "location", note: note("location") }).rows; });
@@ -252,7 +253,7 @@ console.log("\nZILLOW SEARCH LINKS: the frame, the filters, the URL\n");
   if (!(Z.url(COMPS.marketBbox).startsWith("https://www.zillow.com/park-county-mt/?searchQueryState=") && q.filterState.beds.min === 3 && q.filterState.baths.min === 2.5 && q.isMapVisible && q.usersSearchTerm === "Park County, MT")) bad("the URL or its filters are not as expected");
   const any = parse(Z.url(COMPS.marketBbox, { beds: 0, baths: 0 }));
   if (any.filterState.beds || any.filterState.baths) bad("'Any' beds / baths still sends a minimum");
-  console.log("  " + (failures ? "FAIL" : "ok  ") + " frames for the approved core and the nine areas hold their comps (" + frames.map(([n, , ls]) => ls.length).join(", ") + "); URL = zillow.com/park-county-mt/ + searchQueryState with mapBounds, beds / baths minimums only when set");
+  console.log("  " + (failures ? "FAIL" : "ok  ") + " frames for the core pool and the twelve pockets hold their comps (" + frames.map(([n, , ls]) => ls.length).join(", ") + "); URL = zillow.com/park-county-mt/ + searchQueryState with mapBounds, beds / baths minimums only when set");
 }
 
 // ---------------------------------------------------------------------------

@@ -233,7 +233,7 @@ WATERFRONT_KEY = {mc.CORE: "Core", mc.COMP: "Comparable", mc.OUT: "Outside"}
 
 
 def place(lat, lng, text=None):
-    """Subregion (pvg_market polygon, else the nearest reference listing's Ward area), market status, comp pool,
+    """Pocket (pvg_market polygon; beyond them the nearest listing's pocket), Buy Box status, comp pool,
     km to Yellowstone's North Entrance (haversine) and to the Yellowstone River, zoning district, for a point."""
     loc, km, city = mc.setting([lat], [lng])
     lk, which = mc.lake_km([lat], [lng])
@@ -1089,9 +1089,9 @@ dump(DATA / "underwritten.json", {
     "generatedFrom": {"csvFolder": "underwriting/source_csv", "files": [p.name for p in files], "workbook": mc.XLSX.name, "snapshot": mc.SNAPSHOT,
                       "local": LOCAL_P.name if LOCAL_P.exists() else None},
     "compHeader": DEFAULT_HEADER, "sheetFlags": DEFAULT_FLAGS, "flagColumns": FLAG_COL, "templateFile": TEMPLATE_FILE, "templates": templates,
-    "rules": {"area": "the approved-market subregion polygon holding the point (notebooks/pvg_market.py), else the nearest reference listing's Ward area",
+    "rules": {"area": "the pocket polygon holding the point (notebooks/pvg_market.py; the polygons cover the whole study area since the 2026-12-03 expansion pass), else the nearest listing's pocket",
               "zone": "the comp pool: Pine Creek & Pray, Emigrant, Chico & Upper Valley and Gardiner Gateway form one core pool (nearest first); every other area is its own pool",
-              "loc": "market status of the area: Approved core / Comparable / Outside the approved market",
+              "loc": "Buy Box status of the area: Core market / Expansion pocket / Outside the buy box",
               "geocode": "US Census geocoder (address-range interpolation along the street), then OpenStreetMap Nominatim (house-level matches only); "
                          "overrides in data/geocode_overrides.json",
               "default": "the scenario marked default in data/version_labels.json, else the lowest file number"},

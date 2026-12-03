@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="css/uw-strip.css?v=20261015-bz4" />
 <link rel="stylesheet" href="css/regulations.css?v=20261015-bz4" />
 <link rel="stylesheet" href="css/buybox.css?v=20261203-pvg1" />
-<link rel="stylesheet" href="css/pvg.css?v=20261203-pvg1" />
+<link rel="stylesheet" href="css/pvg.css?v=20261203-pvg3" />
 </head>
 <body>
 
@@ -20,10 +20,10 @@
   <div class="site-header__inner">
     <div class="site-header__brand">
       <img class="site-header__logo" src="assets/branding/strsearch-logo.webp" alt="STR Search" />
-      <div class="site-header__title">Paradise Valley–Gardiner, MT <span>Approved market · with the Bozeman &amp; Big Sky research for reference</span></div>
+      <div class="site-header__title">Paradise Valley–Gardiner, MT <span>Buy Box market · with the Bozeman &amp; Big Sky research for reference</span></div>
     </div>
     <nav class="site-nav">
-      <a href="#approved">Approved market</a>
+      <a href="#approved">Buy Box market</a>
       <a href="buybox.html" class="site-nav__cta">Buy Box</a>
       <a href="#underwriting">Underwriting</a>
       <a href="#market">Market</a>
@@ -43,18 +43,18 @@
       <p class="section-kicker">Market &amp; Location Analysis</p>
       <h1 id="hero-title"></h1>
       <p id="hero-sub" class="hero-sub"></p>
-      <p class="hero-cta"><a class="btn btn--primary" href="#approved">The approved market: Paradise Valley–Gardiner</a> <a class="btn btn--alexandria" href="buybox.html">3BR+ Buy Box →</a></p>
+      <p class="hero-cta"><a class="btn btn--primary" href="#approved">The Buy Box market: Paradise Valley–Gardiner + 3 pockets</a> <a class="btn btn--alexandria" href="buybox.html">3BR+ Buy Box →</a></p>
     </div>
   </section>
 
-  <!-- Approved acquisition market (2026-12-03): subregion polygons from ../notebooks/pvg_market.py; js/pvg-approved.js -->
+  <!-- Buy Box market (2026-12-03, expanded the same day): pocket polygons from ../notebooks/pvg_market.py; js/pvg-approved.js -->
   <section id="approved" class="section">
     <div class="container">
-      <p class="section-kicker">Approved acquisition market</p>
-      <h2>Paradise Valley–Gardiner</h2>
-      <p class="subsection-lede">The approved market runs along the Yellowstone River from Pine Creek to Yellowstone’s North Entrance: <b>Pine Creek &amp; Pray</b>, <b>Emigrant, Chico &amp; Upper Valley</b> and <b>Gardiner Gateway</b>, one market with three subregions and one comp pool. Every listing in the corridor sits in exactly one subregion, drawn as non-overlapping polygons rather than by postal city. Hoppers &amp; Bozeman Pass and North Valley &amp; Livingston rural are comparable pockets to consider; Livingston town is excluded.</p>
-      <div class="pvg-callout">Sections 2–6 below cover the whole Bozeman / Big Sky / Paradise Valley workbook (419 homes) and stay as <b>broader-market reference</b>. The acquisition evidence for the approved market is on the <a href="buybox.html">Buy Box page</a>; targets are underwritten on the <a href="underwritten.html">underwriting map</a> with comps drawn only from the approved core.</div>
-      <div class="pvg-approved-map" id="pvg-map" role="application" aria-label="Map of the six corridor subregions and every listing"></div>
+      <p class="section-kicker">Buy Box market · expanded 2026-12-03</p>
+      <h2>Paradise Valley–Gardiner and three expansion pockets</h2>
+      <p class="subsection-lede">The 3BR+ Buy Box covers the approved core along the Yellowstone River, <b>Pine Creek &amp; Pray</b>, <b>Emigrant, Chico &amp; Upper Valley</b> and <b>Gardiner Gateway</b> (one comp pool), plus three expansion pockets where the same product earns like the core, each with its own comps: <b>Hoppers &amp; Bozeman Pass</b> (both sides of the pass), <b>Livingston outskirts</b> (the land just outside the city limits) and <b>Gallatin Gateway &amp; south foothills</b> (price-limited). Every listing in the workbook sits in exactly one of twelve non-overlapping pockets, drawn as polygons rather than by postal city. Bozeman city is closed to new investor STRs; the Gallatin Valley floor, Bridger Bowl, Big Sky and the towns stay outside the box.</p>
+      <div class="pvg-callout">Sections 2–6 below cover the whole Bozeman / Big Sky / Paradise Valley workbook (419 homes) and stay as <b>broader-market reference</b>. The tests behind each pocket’s status (photos, same-product revenue, demand, zoning, price) are on the <a href="buybox.html#location">Buy Box page</a>; targets are underwritten on the <a href="underwritten.html">underwriting map</a>, where Match by location keeps to the target’s comp pool.</div>
+      <div class="pvg-approved-map" id="pvg-map" role="application" aria-label="Map of the twelve pockets and every listing"></div>
       <div class="pvg-legend" id="pvg-map-legend"></div>
       <div id="pvg-table"></div>
     </div>
@@ -198,14 +198,14 @@
 <script src="js/region_data.js?v=20261015-bz4"></script>
 <script src="js/render.js?v=20261015-bz4"></script>
 <script src="js/location.js?v=20261015-bz4"></script>
-<script src="js/data.js?v=20261015-bz4"></script>
+<script src="js/data.js?v=20261203-pvg3"></script>
 <script src="js/destination.js?v=20261015-bz4"></script>
 <script src="js/charts.js?v=20261015-bz4"></script>
 <script src="js/main.js?v=20261015-bz4"></script>
 <script src="js/regulations.js?v=20261015-bz4"></script>
 <script src="js/underwritten/uw-math.js?v=20261203-pvg1"></script>
 <script src="js/underwritten/uw-strip.js?v=20261203-pvg1"></script>
-<script src="js/buybox_data.js?v=20261203-pvg1"></script>
-<script src="js/pvg-approved.js?v=20261203-pvg1"></script>
+<script src="js/buybox_data.js?v=20261203-pvg3"></script>
+<script src="js/pvg-approved.js?v=20261203-pvg3"></script>
 </body>
 </html>
