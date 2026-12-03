@@ -150,6 +150,7 @@
     L.DomEvent.disableClickPropagation(trayEl); L.DomEvent.disableScrollPropagation(trayEl);
     trayEl.addEventListener("click", onTrayClick);
     trayEl.addEventListener("change", onTrayChange);
+    document.addEventListener("uw-copyto", drawTray);
 
     map.on("popupopen", () => { const d = legendCtl.getContainer().querySelector("details"); if (d) d.open = false; });
     map.on("zoomend", zoomClass);
@@ -335,8 +336,7 @@
       '<span class="uw-tray__n"><b>' + n + "</b> comp" + (n === 1 ? "" : "s") + " ticked</span>" +
       '<label class="uw-tray__mark">Mark <select data-tr="tier" aria-label="Mark the comps you confirm">' + [["", "unmarked"]].concat(UW.TIERS).map(([v, t]) => '<option value="' + v + '"' + ((UW.ui.confirmTier || "") === v ? " selected" : "") + ">" + t + "</option>").join("") + "</select></label>" +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--primary" data-tr="confirm" title="Add the ticked comps to My comps, a table you can edit and copy into the UW sheet">✓ Confirm to My comps</button>' +
-      '<label class="uw-tray__mark">Copy to sheet <select data-tr="to" aria-label="The sheet the copied rows go to: their notes measure distance from its house"' + (UW.ui.selected ? " disabled" : "") + ">" +
-        '<option value="">none (no distance)</option>' + UW.data.uw.properties.map((q) => '<option value="' + E(q.id) + '"' + ((UW.ui.selected || UW.ui.copyTo) === q.id ? " selected" : "") + ">" + E(q.street) + "</option>").join("") + "</select></label>" +
+      '<label class="uw-tray__mark">Copy to sheet <select data-tr="to" aria-label="The sheet the copied rows go to: their notes measure distance from its house"' + (UW.ui.selected ? " disabled" : "") + ">" + UW.copyToOptions() + "</select></label>" +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-tr="copy" title="Tab-separated rows in the UW sheet’s 15 comp columns, revenue high to low">Copy</button>' +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-tr="list">Open list ↓</button>' +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-tr="fit" title="Zoom to the selected comps">Zoom to them</button>' +
@@ -355,7 +355,7 @@
   }
   function onTrayChange(e) {
     if (e.target.dataset.tr === "tier") UW.ui.confirmTier = e.target.value || null;
-    if (e.target.dataset.tr === "to") UW.ui.copyTo = e.target.value || null;
+    if (e.target.dataset.tr === "to") UW.setCopyTo(e.target.value);
   }
 
   // ---------------------------------------------------------------------------

@@ -493,17 +493,19 @@
   UW.noteEdited = (l, p) => sessionNotes[noteKey(l, p)] != null;
 
   /** Copy Airbnb comps as sheet rows (15 columns, tab-separated, no header), always revenue high -> low. */
-  // The sheet a copy goes to: the target being viewed, else the one picked in the selection tray (remembered), never a guess.
-  // Copied notes measure their distance from that sheet's house.
+  // The sheet a copy goes to: the target being viewed, else the one chosen in "Copy to sheet" (map tray and comp list, one shared
+  // choice, first sheet until you change it). Every copied note measures its distance from that sheet's house.
   UW.copyTarget = () => {
-    const id = UW.ui.selected || UW.ui.copyTo;
+    const props = UW.data.uw.properties;
+    const id = UW.ui.selected || UW.ui.copyTo || (props[0] && props[0].id);
     return id ? UW.property(id) || null : null;
   };
+  UW.copyToOptions = () => { const cur = UW.copyTarget(); return UW.data.uw.properties.map((q) => '<option value="' + UW.esc(q.id) + '"' + (cur && cur.id === q.id ? " selected" : "") + ">" + UW.esc(q.street) + "</option>").join(""); };
+  UW.setCopyTo = (id) => { UW.ui.copyTo = id || null; document.dispatchEvent(new CustomEvent("uw-copyto")); };
   UW.copyListings = function (ls, p, what) {
     if (p === undefined) p = UW.copyTarget();
     const rows = ls.filter((l) => UW.canPick(l.id)).map((l) => UWRules.rowFromListing(l, UW.noteFor(l, p)));
     if (!rows.length) { UW.toast("Nothing selected to copy", "warn"); return Promise.resolve(false); }
-    if (!p && UW.data.uw.properties.length) UW.toast("Copied without a distance: choose the sheet to copy to (selection tray) or open its card", "warn");
     return UW.copy(UWCsv.compsTSV(rows, p ? UW.flagsOf(UW.activeVersion(p)) : UW.data.uw.sheetFlags), rows.length + " comp row" + (rows.length === 1 ? "" : "s") + (what ? " " + what : "") + ", revenue high to low");
   };
 
@@ -557,8 +559,8 @@
   }
   UW.mineEntry = (id) => UW.myComps.find((e) => e.id === id);
   /** The sheet row for an entry: the listing's own values with the user's edits on top. */
-  UW.mineRow = (e) => { const l = UW.byId.get(e.id); return UWRules.myCompRow(l, e, UW.noteFor(l, null)); };
-  UW.mineBase = (e) => { const l = UW.byId.get(e.id); return UWRules.rowFromListing(l, UW.noteFor(l, null)); };
+  UW.mineRow = (e) => { const l = UW.byId.get(e.id); return UWRules.myCompRow(l, e, UW.noteFor(l, UW.copyTarget())); };
+  UW.mineBase = (e) => { const l = UW.byId.get(e.id); return UWRules.rowFromListing(l, UW.noteFor(l, UW.copyTarget())); };
   UW.mineEdited = (e) => Object.keys(e.edits || {}).length > 0;
   /** Add comps (each at most once); tier (optional) marks the new ones, and an already-added one takes it too. */
   UW.mineAdd = function (ids, tier) {

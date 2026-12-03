@@ -149,6 +149,7 @@
   }
 
   // The bar's "Mark" choice (shared with the map's tray): the Low / Mid / High mark given to comps as you confirm them.
+  const sheetSelect = () => '<label class="uw-tray__mark">Copy to sheet <select data-l="to" aria-label="The sheet the copied rows go to: their notes measure distance from its house"' + (UW.ui.selected ? " disabled" : "") + ">" + UW.copyToOptions() + "</select></label>";
   const markSelect = () => '<label class="uw-tray__mark">Mark <select data-l="tier" aria-label="Mark the comps you confirm">' +
     [["", "unmarked"]].concat(UW.TIERS).map(([v, t]) => '<option value="' + v + '"' + ((UW.ui.confirmTier || "") === v ? " selected" : "") + ">" + t + "</option>").join("") + "</select></label>";
 
@@ -175,7 +176,7 @@
       '<button type="button" data-l="fmt" data-v="sheet" aria-pressed="' + (st.format === "sheet") + '">UW sheet rows</button>' +
       '<button type="button" data-l="fmt" data-v="full" aria-pressed="' + (st.format === "full") + '">Full details</button></span>' +
       '<label class="uw-check uw-check--inline"><input type="checkbox" data-l="header"' + (st.header ? " checked" : "") + "> Header row</label>" +
-      (st.view === "picked" ? "" : '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-l="copy-checked"' + (checkedHere.length ? "" : " disabled") + ">Copy ticked (" + checkedHere.length + ")</button>") +
+      sheetSelect() + (st.view === "picked" ? "" : '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-l="copy-checked"' + (checkedHere.length ? "" : " disabled") + ">Copy ticked (" + checkedHere.length + ")</button>") +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-l="copy-all"' + (rows.length ? "" : " disabled") + ">Copy " + (st.view === "picked" ? "all ticked" : "all " + rows.length + " rows") + (st.view === "picked" ? " (" + rows.length + ")" : "") + "</button>" +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-l="csv"' + (rows.length ? "" : " disabled") + ">Download CSV</button>" +
       (nPick ? '<button type="button" class="uw-linkbtn" data-l="clear">Clear ticks</button>' : "") + "</div></div>" +
@@ -211,7 +212,7 @@
   function renderMine(back, tabs) {
     const entries = UW.myComps.map((e) => ({ e, l: UW.byId.get(e.id) })).filter((x) => x.l);
     const n = entries.length, count = (t) => entries.filter((x) => x.e.tier === t).length;
-    const bar = '<div class="uw-clist__bar">' + back + tabs + '<div class="uw-clist__copy">' +
+    const bar = '<div class="uw-clist__bar">' + back + tabs + '<div class="uw-clist__copy">' + sheetSelect() +
       '<label class="uw-check uw-check--inline"><input type="checkbox" data-l="header"' + (st.header ? " checked" : "") + "> Header row</label>" +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--primary" data-l="mine-copy"' + (n ? "" : " disabled") + ">Copy for UW sheet (" + n + ")</button>" +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-l="mine-csv"' + (n ? "" : " disabled") + ">Download CSV</button>" +
@@ -306,6 +307,7 @@
     const t = e.target, k = t.dataset.l;
     if (t.dataset.m) { onMineEdit(t); return; }
     if (k === "tier") { UW.ui.confirmTier = t.value || null; return; }
+    if (k === "to") { UW.setCopyTo(t.value); return; }
     if (k === "header") { st.header = t.checked; savePrefs(); render(); }
     else if (k === "tick") UW.togglePick(t.dataset.id, t.checked);
     else if (k === "tickall") UW.pickMany(rowsFor(st.view).map((l) => l.id), t.checked);
@@ -335,6 +337,7 @@
     quick.addEventListener("change", onQuickChange);
     host.addEventListener("click", onClick);
     host.addEventListener("change", onChange);
+    document.addEventListener("uw-copyto", () => render());
     host.addEventListener("mouseover", onOver);
     host.addEventListener("mouseleave", () => { hoverId = null; UW.mapApi.flash(null); });
     renderQuick();
