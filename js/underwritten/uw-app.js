@@ -467,11 +467,18 @@
   // The target a note measures distance from (the selected target, or the one being added to).
   const targetPos = (p) => (p && p.geo ? { lat: p.geo.lat, lng: p.geo.lng, street: p.street } : null);
   UW.targetPos = targetPos;
-  // Notes from workbook data only, tagged with the mode the comp came from (no target: no tag, no distance).
+  // Notes from workbook data only, tagged with the mode the comp came from (no target selected: the distance is to the nearest underwritten target, with no tag).
   UW.compNote = function (l, p, mode) {
     mode = mode || UW.ui.mode;
     const info = p && mode === "amenity" ? UWRules.amenityInfo(l, UW.activeVersion(p).profile, UW.ui.amRules.prefs) : null;
-    return UWRules.autoNote(l, (UW.areaById[l.area] || {}).name, targetPos(p), mode, info);
+    // No target selected: still give a distance, from the nearest underwritten target (named in the note), with no match tag.
+    let pos = targetPos(p);
+    if (!pos) {
+      let best = Infinity;
+      UW.data.uw.properties.forEach((q) => { const c = targetPos(q); if (!c) return; const d = UWGeo.miles(c.lat, c.lng, l.lat, l.lng); if (d < best) { best = d; pos = c; } });
+      if (pos) mode = null;
+    }
+    return UWRules.autoNote(l, (UW.areaById[l.area] || {}).name, pos, mode, info);
   };
   UW.compFromListing = function (l, notes, p, mode) {
     if (!UW.canPick(l.id)) throw new Error("Only Cleaned_Data entire homes can be comps");
