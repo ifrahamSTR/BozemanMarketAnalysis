@@ -495,9 +495,12 @@
   /** Copy Airbnb comps as sheet rows (15 columns, tab-separated, no header), always revenue high -> low. */
   // The sheet a copy goes to: the target being viewed, else the one chosen in "Copy to sheet" (map tray and comp list, one shared
   // choice, first sheet until you change it). Every copied note measures its distance from that sheet's house.
+  let lastSel = null;
   UW.copyTarget = () => {
+    // Opening a target card points the copy at it; the dropdown can then be changed freely (the choice sticks until another card is opened).
+    if (UW.ui.selected !== lastSel) { lastSel = UW.ui.selected; if (lastSel) UW.ui.copyTo = lastSel; }
     const props = UW.data.uw.properties;
-    const id = UW.ui.selected || UW.ui.copyTo || (props[0] && props[0].id);
+    const id = UW.ui.copyTo || (props[0] && props[0].id);
     return id ? UW.property(id) || null : null;
   };
   UW.copyToOptions = () => { const cur = UW.copyTarget(); return UW.data.uw.properties.map((q) => '<option value="' + UW.esc(q.id) + '"' + (cur && cur.id === q.id ? " selected" : "") + ">" + UW.esc(q.street) + "</option>").join(""); };

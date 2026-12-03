@@ -149,7 +149,7 @@
   }
 
   // The bar's "Mark" choice (shared with the map's tray): the Low / Mid / High mark given to comps as you confirm them.
-  const sheetSelect = () => '<label class="uw-tray__mark">Copy to sheet <select data-l="to" aria-label="The sheet the copied rows go to: their notes measure distance from its house"' + (UW.ui.selected ? " disabled" : "") + ">" + UW.copyToOptions() + "</select></label>";
+  const sheetSelect = () => '<label class="uw-tray__mark">Copy to sheet <select data-l="to" aria-label="The sheet the copied rows go to: their notes measure distance from its house"' + ">" + UW.copyToOptions() + "</select></label>";
   const markSelect = () => '<label class="uw-tray__mark">Mark <select data-l="tier" aria-label="Mark the comps you confirm">' +
     [["", "unmarked"]].concat(UW.TIERS).map(([v, t]) => '<option value="' + v + '"' + ((UW.ui.confirmTier || "") === v ? " selected" : "") + ">" + t + "</option>").join("") + "</select></label>";
 
