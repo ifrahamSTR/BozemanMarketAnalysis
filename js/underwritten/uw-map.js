@@ -11,7 +11,7 @@
  *    and jumps to the comp list. The selection is the same set the panel and the
  *    comp list use.
  * Marked on the map: the approved-market subregions (pvg_market.py polygons; Bozeman, Belgrade
- * and Big Sky as reference hulls), Yellowstone's North Entrance and Chico Hot Springs, the
+ * and Big Sky as reference hulls; since 2026-12-03 every pocket is drawn as the outline of its own listings), Yellowstone's North Entrance and Chico Hot Springs, the
  * Yellowstone River (OpenStreetMap), Park County zoning districts (ParkCountyZoning_2025),
  * towns and passes. Basemaps:
  * Terrain (light map over hillshade, the default), Topo, Satellite, Streets.
@@ -75,7 +75,9 @@
     areaLayer = L.layerGroup();
     labelLayer = L.layerGroup();
     UW.areas.forEach((a) => {
-      L.polygon(a.rings || a.hull, { color: a.color, weight: a.rings ? 2 : 1.6, dashArray: a.rings ? null : "6 4", fillColor: a.color, fillOpacity: a.status === "core" ? 0.08 : 0.04, interactive: false, renderer }).addTo(areaLayer);
+      // Listing-based outline (the hull of the pocket's Airbnb listings): core solid, expansion pockets dashed, outside the box thin grey.
+      const out = a.status === "outside";
+      L.polygon(a.hull, { color: out ? "#8a939c" : a.color, weight: a.status === "core" ? 2 : out ? 1.2 : 1.8, dashArray: a.status === "core" ? null : "6 4", fillColor: out ? "#8a939c" : a.color, fillOpacity: a.status === "core" ? 0.08 : out ? 0.04 : 0.06, interactive: false, renderer }).addTo(areaLayer);
       L.marker(a.label, { interactive: false, keyboard: false, icon: L.divIcon({ className: "uw-area-label", iconSize: [200, 18], iconAnchor: [100, 9], html: '<span style="color:' + a.color + '">' + E(a.name) + "</span>" }) }).addTo(labelLayer);
     });
 

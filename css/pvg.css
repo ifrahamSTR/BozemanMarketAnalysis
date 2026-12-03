@@ -353,3 +353,7 @@
 .pvg-table--score tr.pvg-score__why td { padding-top: 0; font-size: 0.8rem; color: #4a525c; }
 .pvg-table--score th { white-space: normal; }
 .pvg-table--score td:nth-child(n+2) { white-space: normal; }
+/* pocket labels on the listing-outline maps (as the underwriting map's area labels) */
+.pvg-alab { background: none; border: 0; text-align: center; pointer-events: none; }
+.pvg-alab span { font: 700 12px Inter, sans-serif; white-space: nowrap; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 5px #fff; }
+.pvg-alab.is-out span { font-weight: 600; font-size: 11px; }

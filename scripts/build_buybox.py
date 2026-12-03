@@ -349,7 +349,7 @@ for p in pts:
             mon_sub.setdefault(g, [0] * 12)[int(rv["date"][5:7]) - 1] += 1
 share = REV["share"] if isinstance(REV["share"], dict) else json.loads(REV["share"].replace("'", '"'))
 
-# map rings for drawing only (simplified ~60 m; the underwriting page classifies on data/geo.json's exact rings)
+# map rings for drawing only (the underwriting page classifies on data/geo.json's exact pocket polygons)
 def _rings(g, tol):
     g = g.simplify(tol, preserve_topology=True)
     out = []
@@ -360,7 +360,8 @@ def _rings(g, tol):
 
 
 _PG = pm.polygons()
-GEO_SUBS = [dict(pm.SR[k], rings=_rings(_PG[k], 0.0006)) for k, *_ in pm.SUBREGIONS]
+_FT = pm.footprints()   # listing-based outlines (the hull of each pocket's listings), what the maps draw
+GEO_SUBS = [dict(pm.SR[k], rings=pm.rings_of(_FT[k][0], 4), label=list(_FT[k][1])) for k, *_ in pm.SUBREGIONS if k in _FT]
 GEO_ZON = [{"name": z["name"], "rule": z["rule"], "county": z["county"], "rings": _rings(z["geom"], 0.0004)} for z in pm.zoning() if z["rule"] != "open"]
 
 

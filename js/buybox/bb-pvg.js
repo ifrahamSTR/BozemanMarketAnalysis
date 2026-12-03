@@ -383,15 +383,19 @@
     map = L.map("lc-map", { zoomSnap: 0.5, scrollWheelZoom: false });
     L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16, attribution: "Tiles © Esri · River, towns: © OpenStreetMap contributors · City limits: US Census TIGER · Zoning: Park County, Gallatin County" }).addTo(map);
     map.on("click", () => map.scrollWheelZoom.enable());
+    // Each pocket drawn as the outline of its own Airbnb listings (as on the underwriting map): core solid, expansion dashed, outside thin grey.
     BB.geo.subregions.forEach((s) => {
       const out = s.status === "outside", core = s.status === "core";
-      L.polygon(s.rings, { color: out ? "#8a939c" : s.color, weight: core ? 2.4 : out ? 1 : 2, dashArray: core ? null : out ? "2 5" : "7 4", fillColor: out ? "#8a939c" : s.color, fillOpacity: core ? 0.07 : out ? 0.05 : 0.06 })
+      L.polygon(s.rings, { color: out ? "#8a939c" : s.color, weight: core ? 2.2 : out ? 1.2 : 2, dashArray: core ? null : "6 4", fillColor: out ? "#8a939c" : s.color, fillOpacity: core ? 0.09 : out ? 0.04 : 0.07 })
         .bindTooltip("<b>" + E(s.name) + "</b> · " + STATUS[s.status][0] + "<br>" + E(SR[s.key].poolNote), { sticky: true }).addTo(map);
+      L.marker(s.label, { interactive: false, keyboard: false, icon: L.divIcon({ className: "pvg-alab" + (out ? " is-out" : ""), iconSize: [220, 18], iconAnchor: [{ hoppers: 190, livrural: 20 }[s.key || s.id] || 110, -8],
+        html: '<span style="color:' + (out ? "#5d6670" : s.color) + '">' + E(s.name.replace(" & south foothills", "").replace(" & Bridger Bowl", "")) + "</span>" }) }).addTo(map);
     });
     BB.geo.river.forEach((ln) => L.polyline(ln, { color: "#2b6ca3", weight: 2, opacity: 0.8, interactive: false }).addTo(map));
-    BB.geo.zoning.forEach((z) => (z.rings || []).forEach((rg) => L.polygon(rg, { color: RULECOL[z.rule], weight: 1.2, dashArray: "4 3", fillColor: RULECOL[z.rule], fillOpacity: 0.1 })
-      .bindTooltip(E(z.name) + ": " + E(BB.expand.ruleLabel[z.rule].toLowerCase()) + (z.county === "Park" ? " (our reading of the district text)" : " (Gallatin County: an STR use the district does not list is not permitted)"), { sticky: true }).addTo(map)));
-    BB.geo.communities.concat(BB.geo.landmarks.filter((m) => m.kind === "ski" || m.name === "Yankee Jim Canyon")).forEach((m) => L.marker([m.lat, m.lng], { interactive: false, icon: L.divIcon({ className: "pvg-mk", html: "<span>" + E(m.name) + "</span>" }) }).addTo(map));
+    const zl = L.layerGroup();
+    BB.geo.zoning.forEach((z) => (z.rings || []).forEach((rg) => L.polygon(rg, { color: RULECOL[z.rule], weight: 1.2, dashArray: "4 3", fillColor: RULECOL[z.rule], fillOpacity: 0.12 })
+      .bindTooltip(E(z.name) + ": " + E(BB.expand.ruleLabel[z.rule].toLowerCase()) + (z.county === "Park" ? " (our reading of the district text)" : " (Gallatin County: an STR use the district does not list is not permitted)"), { sticky: true }).addTo(zl)));
+    L.control.layers(null, { "Zoning districts that limit STRs": zl }, { collapsed: false, position: "topright" }).addTo(map);
     const ctx = L.layerGroup().addTo(map);
     BB.allh.filter((h) => !BOXKEYS.includes(h.area)).forEach((h) => {
       L.circleMarker([h.lat, h.lng], { radius: 3, color: "#fff", weight: 0.6, fillColor: "#7d8792", fillOpacity: 0.7 })
@@ -406,7 +410,7 @@
     map.fitBounds(L.latLngBounds(BB.pts.map((p) => [p.lat, p.lng])).pad(0.04));
     $("lc-legend").innerHTML = Object.keys(CASECOL).map((k) => '<span><i class="pvg-dot" style="--c:' + CASECOL[k] + '"></i>' + CASELAB[k] + "</span>").join("") +
       '<span><i class="pvg-dot pvg-dot--ring"></i>Seasonal listing</span><span><i class="pvg-dot pvg-dot--sm" style="--c:#7d8792"></i>3BR+ home outside the box</span><span><i class="pvg-house__lg">12</i>Underwritten sheet</span>' +
-      '<span><i class="pvg-line" style="--c:#c0473f"></i>Core (solid) · expansion pocket (dashed) · outside (dotted grey)</span><span><i class="pvg-line" style="--c:#6d3fb5"></i>Zoning: STR not a listed use</span><span><i class="pvg-line" style="--c:#c07a12"></i>Conditional-use permit</span><span><i class="pvg-line" style="--c:#7d8792"></i>Unclear</span><span class="muted">Click the map to enable scroll-zoom</span>';
+      '<span><i class="pvg-line" style="--c:#c0473f"></i>Outline of each pocket’s listings: core (solid), expansion pocket (dashed), outside the box (grey)</span><span class="muted">Zoning limits: tick the box on the map · click the map to enable scroll-zoom</span>';
   }
   function renderMapHomes() {
     if (!homeLayer) return;

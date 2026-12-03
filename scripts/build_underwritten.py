@@ -186,17 +186,14 @@ def bbox(g, pad=(0.01, 0.012)):
 GEO_PVG = mc.build_geo()
 areas_out = []
 for a in mc.AREA_ORDER:
+    # The map outline is listing-based (pm.footprints: the hull of the pocket's Airbnb listings, padded and clipped to the
+    # pocket); the pocket polygons themselves stay in data/geo.json, where they only classify points.
     g = df[df["Area"] == a]
-    pts = g[["Long", "Lat"]].to_numpy()
-    hull = pts[ConvexHull(pts).vertices] if len(pts) >= 3 else pts
-    c = hull.mean(axis=0)
-    kx = np.array([111 * coslat, 111.0])
-    buf = [p + ((p - c) * kx / (np.linalg.norm((p - c) * kx) + 1e-9)) * 0.35 / kx for p in hull]
-    _sr = next((x for x in GEO_PVG["subregions"] if x["key"] == mc.AREA_SHORT[a]), None)
-    areas_out.append({"id": mc.AREA_SHORT[a], "name": a, "sub": mc.AREA_SUB[a], "color": mc.AREA_COLORS[a],
-                      "status": mc.STATUS[mc.AREA_SHORT[a]], "pool": mc.POOL[mc.AREA_SHORT[a]], **({"rings": _sr["rings"]} if _sr else {}),
-                      "n": int(len(g)), "bbox": bbox(g), "hull": [[round(p[1], 5), round(p[0], 5)] for p in buf],
-                      "label": [round(g["Lat"].median(), 5), round(g["Long"].median(), 5)]})
+    k = mc.AREA_SHORT[a]
+    foot, lab = pm.footprints()[k]
+    areas_out.append({"id": k, "name": a, "sub": mc.AREA_SUB[a], "color": mc.AREA_COLORS[a],
+                      "status": mc.STATUS[k], "pool": mc.POOL[k],
+                      "n": int(len(g)), "bbox": bbox(g), "hull": pm.rings_of(foot), "label": list(lab)})
 
 size_med = df.groupby("size")["Revenue Potential"].median()
 other = allc[~allc["room"].isin(df["room"])]
