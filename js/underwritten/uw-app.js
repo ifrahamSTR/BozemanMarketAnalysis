@@ -467,17 +467,11 @@
   // The target a note measures distance from (the selected target, or the one being added to).
   const targetPos = (p) => (p && p.geo ? { lat: p.geo.lat, lng: p.geo.lng, street: p.street } : null);
   UW.targetPos = targetPos;
-  // Notes from workbook data only, tagged with the mode the comp came from (no target selected: the distance is to the nearest underwritten target, with no tag).
+  // Notes from workbook data only, tagged with the mode the comp came from (no target: no tag, no distance).
   UW.compNote = function (l, p, mode) {
     mode = mode || UW.ui.mode;
     const info = p && mode === "amenity" ? UWRules.amenityInfo(l, UW.activeVersion(p).profile, UW.ui.amRules.prefs) : null;
-    // No target selected: still give a distance, from the nearest underwritten target (named in the note), with no match tag.
-    let pos = targetPos(p);
-    if (!pos) {
-      let best = Infinity;
-      UW.data.uw.properties.forEach((q) => { const c = targetPos(q); if (!c) return; const d = UWGeo.miles(c.lat, c.lng, l.lat, l.lng); if (d < best) { best = d; pos = c; } });
-      if (pos) mode = null;
-    }
+    const pos = targetPos(p);
     return UWRules.autoNote(l, (UW.areaById[l.area] || {}).name, pos, mode, info);
   };
   UW.compFromListing = function (l, notes, p, mode) {
@@ -499,9 +493,17 @@
   UW.noteEdited = (l, p) => sessionNotes[noteKey(l, p)] != null;
 
   /** Copy Airbnb comps as sheet rows (15 columns, tab-separated, no header), always revenue high -> low. */
+  // The sheet a copy goes to: the target being viewed, else the one picked in the selection tray (remembered), never a guess.
+  // Copied notes measure their distance from that sheet's house.
+  UW.copyTarget = () => {
+    const id = UW.ui.selected || UW.ui.copyTo;
+    return id ? UW.property(id) || null : null;
+  };
   UW.copyListings = function (ls, p, what) {
+    if (p === undefined) p = UW.copyTarget();
     const rows = ls.filter((l) => UW.canPick(l.id)).map((l) => UWRules.rowFromListing(l, UW.noteFor(l, p)));
     if (!rows.length) { UW.toast("Nothing selected to copy", "warn"); return Promise.resolve(false); }
+    if (!p && UW.data.uw.properties.length) UW.toast("Copied without a distance: choose the sheet to copy to (selection tray) or open its card", "warn");
     return UW.copy(UWCsv.compsTSV(rows, p ? UW.flagsOf(UW.activeVersion(p)) : UW.data.uw.sheetFlags), rows.length + " comp row" + (rows.length === 1 ? "" : "s") + (what ? " " + what : "") + ", revenue high to low");
   };
 

@@ -335,6 +335,8 @@
       '<span class="uw-tray__n"><b>' + n + "</b> comp" + (n === 1 ? "" : "s") + " ticked</span>" +
       '<label class="uw-tray__mark">Mark <select data-tr="tier" aria-label="Mark the comps you confirm">' + [["", "unmarked"]].concat(UW.TIERS).map(([v, t]) => '<option value="' + v + '"' + ((UW.ui.confirmTier || "") === v ? " selected" : "") + ">" + t + "</option>").join("") + "</select></label>" +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--primary" data-tr="confirm" title="Add the ticked comps to My comps, a table you can edit and copy into the UW sheet">✓ Confirm to My comps</button>' +
+      '<label class="uw-tray__mark">Copy to sheet <select data-tr="to" aria-label="The sheet the copied rows go to: their notes measure distance from its house"' + (UW.ui.selected ? " disabled" : "") + ">" +
+        '<option value="">none (no distance)</option>' + UW.data.uw.properties.map((q) => '<option value="' + E(q.id) + '"' + ((UW.ui.selected || UW.ui.copyTo) === q.id ? " selected" : "") + ">" + E(q.street) + "</option>").join("") + "</select></label>" +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-tr="copy" title="Tab-separated rows in the UW sheet’s 15 comp columns, revenue high to low">Copy</button>' +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-tr="list">Open list ↓</button>' +
       '<button type="button" class="uw-btn uw-btn--small uw-btn--ghost" data-tr="fit" title="Zoom to the selected comps">Zoom to them</button>' +
@@ -345,7 +347,7 @@
     const b = e.target.closest("[data-tr]");
     if (!b) return;
     const k = b.dataset.tr, ids = [...UW.ui.picked];
-    if (k === "copy") UW.copyListings(ids.map((id) => UW.byId.get(id)).filter(Boolean), UW.ui.selected ? UW.property(UW.ui.selected) : null, "selected");
+    if (k === "copy") UW.copyListings(ids.map((id) => UW.byId.get(id)).filter(Boolean), UW.copyTarget(), "selected");
     else if (k === "list") { if (UW.listApi) UW.listApi.show("picked"); }
     else if (k === "fit") { const pts = ids.map((id) => UW.byId.get(id)).filter(Boolean).map((l) => [l.lat, l.lng]); if (pts.length) map.flyToBounds(L.latLngBounds(pts).pad(0.2), { maxZoom: 15, duration: 0.6 }); }
     else if (k === "clear") UW.clearPicked();
@@ -353,6 +355,7 @@
   }
   function onTrayChange(e) {
     if (e.target.dataset.tr === "tier") UW.ui.confirmTier = e.target.value || null;
+    if (e.target.dataset.tr === "to") UW.ui.copyTo = e.target.value || null;
   }
 
   // ---------------------------------------------------------------------------
@@ -661,7 +664,7 @@
     else if (full) btn += '<p class="uw-pop__hint">The comp set for ' + E(p.street) + " already has 15 rows (the sheet's limit).</p>";
     else btn += '<button type="button" class="uw-btn uw-btn--ghost" data-act="pop-add" data-id="' + l.id + '">Add to comp set for ' + E(p.street) + "</button>";
     btn += '<button type="button" class="uw-btn uw-btn--ghost" data-act="pop-copy" data-id="' + l.id + '">Copy row</button>' +
-      '<p class="uw-pop__hint">Copy row = the UW sheet’s 15 comp columns; note: ' + E(UW.noteFor(l, p)) + "</p>";
+      '<p class="uw-pop__hint">Copy row = the UW sheet’s 15 comp columns; note: ' + E(UW.noteFor(l, UW.copyTarget())) + "</p>";
     return '<div class="uw-pop"><p class="uw-pop__kicker">Airbnb comp' + (l.quality === "Possibly Good" ? ' · <span class="uw-tag uw-tag--possibly">possibly good</span>' : "") + '</p><a class="uw-pop__title" href="' + E(l.url) + '" target="_blank" rel="noopener">' + E(l.title) + ' <span aria-hidden="true">↗</span></a>' +
       '<p class="uw-pop__rev"><strong>' + F.money(l.revenue) + '</strong> revenue potential · <span class="uw-pop__tier" style="--c:' + UW.TIER_COLORS[l.sizeTop] + '">' + UW.TIER_LABEL[l.sizeTop] + "</span></p>" +
       '<dl class="uw-pop__dl">' +
@@ -692,7 +695,7 @@
       else UW.actions.removeComp(p.id, v.label, id);
       map.closePopup();
     }
-    if (act === "pop-copy") UW.copyListings([UW.byId.get(id)], UW.ui.selected ? UW.property(UW.ui.selected) : null, "");
+    if (act === "pop-copy") UW.copyListings([UW.byId.get(id)], UW.copyTarget(), "");
     if (act === "tp-ver") UW.setVersion(pid, b.dataset.v);
     if (act === "tp-rank") { map.closePopup(); UW.actions.rank(pid, b.dataset.mode); }
     if (act === "tp-card") { map.closePopup(); UW.actions.openCard(pid); }

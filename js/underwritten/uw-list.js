@@ -125,7 +125,7 @@
 
   // The copy text. Sheet rows go through the page's one comp-row path (UW.copyListings / UWCsv.compsTSV).
   function fullTSV(rows, header) {
-    const p = target(), flags = SHEET_FLAGS();
+    const p = UW.copyTarget(), flags = SHEET_FLAGS();
     const cols = [["Listing URL", (l) => l.url]].concat(COLS.map((c) => [typeof c.head === "function" ? c.head() : c.head, c.copy]),
       flags.map((f) => [flagHead(f), (l) => (l.flagSet.has(f) ? 1 : 0)]), [["Mountain view", (l) => (l.flagSet.has("mountain_view") ? 1 : 0)], ["Notes", (l) => UW.noteFor(l, p)]]);
     const clean = (s) => String(s == null ? "" : s).replace(/[\t\r\n]+/g, " ").trim();
@@ -135,7 +135,7 @@
   function sheetHeader() { return UWCsv.COMP_HEADER.slice(0, 6).concat(SHEET_FLAGS().map(flagHead), ["Notes"]).join("\t"); }
   function copyRows(rows, what) {
     if (!rows.length) { UW.toast("Nothing to copy", "warn"); return; }
-    const p = target();
+    const p = UW.copyTarget();
     if (st.format === "sheet") {
       const tsv = UWCsv.compsTSV(rows.filter((l) => UW.canPick(l.id)).map((l) => UWRules.rowFromListing(l, UW.noteFor(l, p))), SHEET_FLAGS());
       UW.copy((st.header ? sheetHeader() + "\n" : "") + tsv, rows.length + " comp row" + (rows.length === 1 ? "" : "s") + " " + what + " for the UW sheet (15 columns" + (st.header ? " + header" : "") + "), revenue high to low");
